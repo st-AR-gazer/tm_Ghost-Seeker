@@ -402,7 +402,7 @@ namespace GhostSeeker {
                 float wheel = UI::GetMouseWheelDelta();
                 if (wheel != 0 && positionMs >= 0) {
                     int steps = Math::Max(1, int(Math::Abs(wheel)));
-                    int stepMs = (wheel > 0 ? steps :-steps) * Math::Clamp(App::wheelStepMs, 1, 1000);
+                    int stepMs = (wheel > 0 ? steps : -steps) * Math::Clamp(App::wheelStepMs, 1, 5000);
                     int nextMs = int(Math::Clamp(int64(positionMs) + stepMs, int64(0), int64(limitMs)));
                     Playback::Seek(mode, nextMs);
                 }
