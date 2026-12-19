@@ -37,7 +37,7 @@ namespace GhostSeeker {
                 UI::PushStyleColor(UI::Col::Button, vec4(0));
                 bool clicked = UI::Button(label + "###seek-time-button");
                 UI::PopStyleColor();
-                if (UI::IsItemHovered()) UI::SetTooltip("Click to seek by time");
+                if (UI::IsItemHovered()) UI::SetTooltip("Click to enter a time or checkpoint (e.g. cp 45)");
                 if (clicked) {
                     timeInput = positionMs < 0 ? "" : label;
                     timeError = "";
@@ -66,10 +66,26 @@ namespace GhostSeeker {
         }
 
         void SubmitTimestamp(CSmArenaRulesMode@ mode) {
-            int targetMs = ParseTimestamp(timeInput);
+            string text = timeInput.Trim();
+            int targetMs;
+            if (text.ToLower().StartsWith("cp")) {
+                string number = text.SubStr(2).Trim();
+                uint count = Playback::checkpoints.Length;
+                int cp = Regex::IsMatch(number, "^[0-9]{1,9}$") ? Text::ParseInt(number) : 0;
+                if (cp < 1 || uint(cp) > count) {
+                    timeError = count == 0 ?
+                        "This ghost has no checkpoints" :
+                        "Enter cp followed by a number from 1 to " + count;
+                    focusTime = true;
+                    return;
+                }
+                targetMs = Playback::checkpoints[cp - 1];
+            } else {
+                targetMs = ParseTimestamp(text);
+            }
             int limitMs = Math::Min(Playback::durationMs, int(mode.Now));
             if (targetMs < 0 || targetMs > limitMs) {
-                timeError = targetMs < 0 ? "Enter seconds or m:ss.mmm" : "Latest time: " + Time::Format(limitMs);
+                timeError = targetMs < 0 ? "Enter seconds, m:ss.mmm or cp 45" : "Latest time: " + Time::Format(limitMs);
                 focusTime = true;
                 return;
             }
