@@ -1,40 +1,48 @@
-namespace PluginTemplate {
+namespace GhostScout {
     namespace App {
-        void Main() {
-            log(
-                "Loaded " + PluginTemplate::PluginMeta.Name + " v" + PluginTemplate::PluginMeta.Version,
-                LogLevel::Debug,
-                4,
-                "PluginTemplate::App::Main"
-            );
+        void Start() {
+            if (initialized) return;
+
+            initialized = true;
+            if (windowOpen) Playback::Update();
+            log("Loaded " + pluginName, LogLevel::Debug, -1, "GhostScout::App::Start");
         }
 
-        bool ShouldRenderWindow() {
-            if (!S_WindowOpen) return false;
-            if (S_HideWithGame && !UI::IsGameUIVisible()) return false;
-            if (S_HideWithOP && !UI::IsOverlayShown()) return false;
-            return true;
+        void Shutdown() {
+            if (!initialized) return;
+
+            Playback::Reset();
+            initialized = false;
         }
 
-        void RenderInterface() {
-            if (!ShouldRenderWindow()) return;
+        void Update() {
+            if (initialized && windowOpen) Playback::Update();
+        }
 
-            if (UI::Begin(MenuTitle() + "###main-" + PluginTemplate::PluginMeta.ID, S_WindowOpen, UI::WindowFlags::None)) {
-                RenderWindow();
-            }
-            UI::End();
+        void SetWindowOpen(bool open) {
+            if (windowOpen == open) return;
+
+            windowOpen = open;
+            if (open) Playback::Update();
+            else Playback::Reset();
         }
 
         void RenderMenu() {
-            if (UI::MenuItem(MenuTitle(), "", S_WindowOpen)) {
-                S_WindowOpen = !S_WindowOpen;
-            }
+            if (!initialized) return;
+            if (UI::MenuItem(pluginName, "", windowOpen)) SetWindowOpen(!windowOpen);
         }
 
-        void RenderWindow() {
-            UI::Text(PluginTemplate::PluginMeta.Name + " " + PluginTemplate::PluginMeta.Version);
-            UI::Separator();
-            PluginTemplate::Example::RenderPanel();
+        void RenderInterface() {
+            if (!initialized || !windowOpen) return;
+            if (hideWithGame && !UI::IsGameUIVisible()) return;
+            if (hideWithOverlay && !UI::IsOverlayShown()) return;
+
+            bool open = windowOpen;
+            if (UI::Begin(pluginName + "###ghost-scout", open, UI::WindowFlags::AlwaysAutoResize)) {
+                Ui::RenderPlayer();
+            }
+            UI::End();
+            if (!open) SetWindowOpen(false);
         }
     }
 }

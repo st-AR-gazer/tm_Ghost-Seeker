@@ -1,11 +1,23 @@
 void Main() {
-    PluginTemplate::App::Main();
+    GhostScout::App::Start();
 }
 
-void RenderInterface() {
-    PluginTemplate::App::RenderInterface();
+void Update(float dt) {
+    GhostScout::App::Update();
 }
 
 void RenderMenu() {
-    PluginTemplate::App::RenderMenu();
+    GhostScout::App::RenderMenu();
+}
+
+void RenderInterface() {
+    GhostScout::App::RenderInterface();
+}
+
+void OnDisabled() {
+    GhostScout::App::Shutdown();
+}
+
+void OnDestroyed() {
+    GhostScout::App::Shutdown();
 }

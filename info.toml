@@ -1,8 +1,8 @@
 [meta]
-name = "!!!_PluginTemplate"
+name = "Ghost Scout"
 author = "ar"
 version = "0.1.0"
-category = "!!!_PluginTemplate"
+category = "!s"
 
 [script]
 dependencies = []
