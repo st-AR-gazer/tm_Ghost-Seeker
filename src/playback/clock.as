@@ -10,20 +10,22 @@ namespace GhostSeeker {
         bool hadTarget = false;
 
         void StartClock() {
+            LoadPlayback();
+            Dev::InterceptProc("CGamePlaygroundUIConfig", "Spectator_SetForcedTarget_Ghost", ObserveTarget);
             Dev::InterceptProc("CSmArenaRulesMode", "Ghosts_SetStartTime", ObserveStart);
         }
 
         void StopClock() {
+            SavePlayback();
+            Dev::ResetInterceptProc("CGamePlaygroundUIConfig", "Spectator_SetForcedTarget_Ghost", ObserveTarget);
             Dev::ResetInterceptProc("CSmArenaRulesMode", "Ghosts_SetStartTime", ObserveStart);
             ClearClock();
         }
 
         void ClearClock() {
-            controlsClock = false;
-            hadTarget = false;
+            ReleasePlayback();
             @clockMode = null;
             startMs = -1;
-            pausedMs = -1;
             lastNow = 0;
             wasSpectating = false;
         }
@@ -63,7 +65,6 @@ namespace GhostSeeker {
         }
 
         void TogglePause(CSmArenaRulesMode@ mode) {
-            if (!CanSeek(mode)) return;
             if (pausedMs < 0) {
                 pausedMs = Position(int(mode.Now));
             } else {
@@ -73,24 +74,30 @@ namespace GhostSeeker {
             }
         }
 
-        void UpdateClock() {
+        void UpdateClock(CSmArenaRulesMode@ mode) {
             if (clockMode is null) return;
-            if (clockMode !is GetApp().PlaygroundScript || clockMode.Now < lastNow) {
+            bool spectating = IsForcedSpectator(mode);
+            if (mode !is clockMode ||
+                mode.Now < lastNow ||
+                (wasSpectating && !spectating)
+            ) {
                 ClearClock();
                 ResetRange();
                 return;
             }
 
-            bool spectating = IsForcedSpectator(clockMode);
-            if (wasSpectating && !spectating) {
-                ClearClock();
-                ResetRange();
-                return;
-            }
-
-            if (pausedMs >= 0 && clockMode.Now != lastNow) Seek(clockMode, pausedMs);
-            lastNow = clockMode.Now;
+            if (App::enabled &&
+                pausedMs >= 0 &&
+                mode.Now != lastNow
+            ) Seek(mode, pausedMs);
+            lastNow = mode.Now;
             wasSpectating = spectating;
+        }
+
+        bool HasSingleTarget() {
+            auto client = GetApp().Network.PlaygroundClientScriptAPI;
+            return client !is null &&
+                   client.GetSpectatorTargetType() == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::Single;
         }
 
         bool LostTarget() {

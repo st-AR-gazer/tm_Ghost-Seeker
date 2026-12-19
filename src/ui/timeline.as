@@ -2,13 +2,52 @@ namespace GhostSeeker {
     namespace Ui {
         const int maxZoomMs = 10000;
         const float edgeFraction = 0.05f;
-        uint dragVersion = 0;
-        uint zoomVersion = 0;
+        const int minWidth = 120;
+        const int gripWidth = 16;
+        const int screenMargin = 24;
+        const int minVisible = 80;
+        const float rulerFontSize = 13;
+        float controlsWidth = 0;
+        vec2 windowPos;
+        vec2 windowSize;
+        vec2 moveOffset;
+        bool moving = false;
+        float resizeX = 0;
+        float resizeWidth = 0;
+        uint64 resizeAt = 0;
+        uint visibleRange = 0;
+        bool scrubbing = false;
         double zoomStartMs = -1;
         uint64 lastZoomAt = 0;
 
+        void ChooseRecording() {
+            auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar;
+            if (UI::Begin(pluginName + "###ghost-seeker-choice", flags)) {
+                UI::SetNextItemWidth(250);
+                if (UI::BeginCombo("##recording", "Choose the spectated ghost")) {
+                    for (uint i = 0; i < Playback::choices.Length; i++) {
+                        if (UI::Selectable(Playback::choices[i] + "##ghost-" + i, false)) {
+                            Playback::recordingName = "";
+                            Playback::recordingId = Playback::runIds[i];
+                            Playback::nextRefreshAt = 0;
+                        }
+                    }
+                    UI::EndCombo();
+                }
+            }
+            UI::End();
+        }
+
         void RenderTimeline(CSmArenaRulesMode@ mode) {
-            int durationMs = Playback::durationMs;
+            if (visibleRange != Playback::rangeVersion) {
+                visibleRange = Playback::rangeVersion;
+                @selection = null;
+                zoomStartMs = -1;
+                editingTime = false;
+                scrubbing = false;
+            }
+            windowPos = UI::GetWindowPos();
+            windowSize = UI::GetWindowSize();
             int positionMs = Playback::Position(int(mode.Now));
             if (UI::Button(Icons::Undo + "##restart")) Playback::Seek(mode, Playback::loopStartMs);
             if (UI::IsItemHovered()) {
@@ -25,10 +64,97 @@ namespace GhostSeeker {
             UI::SameLine();
             RenderTimestamp(mode, positionMs);
             UI::SameLine();
-            RenderTrack(mode, positionMs, durationMs);
-            UI::SameLine();
             string loopIcon = Playback::loopSpanMs > 0 ? Icons::Refresh + " " : "";
-            UI::TextDisabled(loopIcon + Time::Format(durationMs));
+            string total = loopIcon + Time::Format(Playback::durationMs);
+            int width = Math::Max(minWidth, App::timelineWidth);
+            RenderTrack(mode, positionMs, width);
+            UI::SameLine();
+            UI::TextDisabled(total);
+            bool overTotal = UI::IsItemHovered();
+            if (overTotal) UI::SetTooltip(Playback::recordingName);
+            UI::SameLine();
+            vec2 padding = UI::GetStyleVarVec2(UI::StyleVar::WindowPadding);
+            controlsWidth = UI::GetCursorScreenPos().x - windowPos.x + padding.x + (gripWidth - width) * UI::GetScale();
+            RenderGrip(width);
+            vec4 grip = UI::GetItemRect();
+            float rowBottom = grip.y + grip.w - windowPos.y;
+            float gap = UI::GetStyleVarVec2(UI::StyleVar::ItemSpacing).y / UI::GetScale();
+            UI::Dummy(vec2(0, Math::Max(0.0f, rulerFontSize - gap)));
+            if (!UI::IsMouseClicked(UI::MouseButton::Left) || !UI::IsWindowFocused()) return;
+            vec2 offset = UI::GetMousePos() - windowPos;
+            if (offset.x < 0 ||
+                offset.x >= windowSize.x ||
+                offset.y < 0 ||
+                offset.y >= windowSize.y
+            ) return;
+            if (overTotal ||
+                offset.y < padding.y ||
+                offset.y >= rowBottom ||
+                offset.x < padding.x ||
+                offset.x >= windowSize.x - padding.x
+            ) {
+                moving = true;
+                moveOffset = offset;
+            }
+        }
+
+        void PositionWindow() {
+            if (windowSize.x <= 0) return;
+            if (!UI::IsMouseDown(UI::MouseButton::Left)) moving = false;
+            vec2 pos = moving ? UI::GetMousePos() - moveOffset : windowPos;
+            float scale = UI::GetScale();
+            float width = controlsWidth + Math::Max(minWidth, App::timelineWidth) * scale;
+            float visible = minVisible * scale;
+            float x = Math::Clamp(pos.x, visible - width, Display::GetWidth() - visible);
+            float bottom = Math::Max(0.0f, Display::GetHeight() - windowSize.y);
+            UI::SetNextWindowPos(int(x), int(Math::Clamp(pos.y, 0.0f, bottom)), UI::Cond::Always);
+            UI::SetNextWindowSize(int(Math::Ceil(width)), 0, UI::Cond::Always);
+        }
+
+        void RenderGrip(int width) {
+            UI::InvisibleButton("##resize-timeline", vec2(gripWidth, 24));
+            vec4 rect = UI::GetItemRect();
+            bool hovered = UI::IsItemHovered();
+            bool active = UI::IsItemActive();
+            if (hovered || active) UI::SetMouseCursor(UI::MouseCursor::ResizeEW);
+            float x = UI::GetMousePos().x;
+            uint64 now = Time::Now;
+            if (UI::IsItemClicked()) {
+                resizeX = x;
+                resizeAt = now;
+                resizeWidth = width;
+            }
+            if (active) {
+                float scale = UI::GetScale();
+                float delta = (x - resizeX) / scale;
+                float step = float(Math::Min(now - resizeAt, uint64(100))) * 0.8f;
+                float right = Display::GetWidth() - screenMargin * scale;
+                if (x >= right && delta >= 0) {
+                    delta += step;
+                } else if (x <= screenMargin * scale && delta <= 0) {
+                    delta -= step;
+                }
+                resizeAt = now;
+                resizeX = x;
+                resizeWidth = Math::Max(float(minWidth), resizeWidth + delta);
+                App::timelineWidth = int(resizeWidth);
+                float nextWidth = controlsWidth + App::timelineWidth * scale;
+                windowPos.x = Math::Clamp(windowPos.x, minVisible * scale - nextWidth, right - nextWidth);
+            } else if (hovered) {
+                UI::SetTooltip("Drag to resize. Hold at the screen edge to keep expanding.");
+            }
+
+            auto draw = UI::GetWindowDrawList();
+            vec4 color = hovered || active ? vec4(0.58f, 0.95f, 1, 1) : vec4(0.75f, 0.82f, 0.92f, 0.65f);
+            for (int i = 1; i <= 3; i++) {
+                float lineX = rect.x + rect.z * i / 4;
+                draw.AddLine(
+                    vec2(lineX, rect.y + rect.w * 0.2f),
+                    vec2(lineX, rect.y + rect.w * 0.8f),
+                    color,
+                    rect.z / 10
+                );
+            }
         }
 
         class Track {
@@ -38,15 +164,20 @@ namespace GhostSeeker {
             float radius;
             int firstMs = 0;
             int spanMs;
+            int limitMs;
+            int get_endMs() const {
+                return firstMs + spanMs;
+            }
             bool showEdges = false;
             float panSpeed = 0;
 
-            Track(const vec4 &in rect, int durationMs) {
+            Track(const vec4 &in rect, int nowMs) {
                 radius = rect.w * 0.22f;
                 left = rect.x + radius;
                 right = rect.x + rect.z - radius;
                 y = rect.y + rect.w * 0.5f;
-                spanMs = durationMs;
+                spanMs = Playback::durationMs;
+                limitMs = Math::Min(spanMs, nowMs);
             }
 
             float Fraction(float x) {
@@ -68,13 +199,9 @@ namespace GhostSeeker {
                 spanMs = looping ? Playback::loopSpanMs : Math::Clamp(durationMs / 4, 1, maxZoomMs);
                 int maxStartMs = durationMs - spanMs;
                 float fraction = Fraction(mouseX);
-                if (zoomStartMs < 0 ||
-                    zoomVersion != Playback::rangeVersion ||
-                    (!hovered && !looping)
-                ) {
+                if (zoomStartMs < 0 || (!hovered && !looping)) {
                     int start = hovered ? int(double(fraction) * maxStartMs + 0.5) : positionMs - spanMs / 2;
                     zoomStartMs = Math::Clamp(start, 0, maxStartMs);
-                    zoomVersion = Playback::rangeVersion;
                 } else if (canPan &&
                     hovered &&
                     (fraction < edgeFraction || fraction > 1 - edgeFraction)
@@ -96,7 +223,6 @@ namespace GhostSeeker {
         Selection@ selection;
 
         class Selection {
-            uint version;
             int firstMs;
             int spanMs;
             int anchorMs;
@@ -104,7 +230,6 @@ namespace GhostSeeker {
             bool dragged = false;
 
             Selection(Track@ track, float mouseX) {
-                version = Playback::rangeVersion;
                 firstMs = track.firstMs;
                 spanMs = track.spanMs;
                 anchorMs = track.TimeAt(mouseX);
@@ -115,7 +240,6 @@ namespace GhostSeeker {
         void RenderSelection(CSmArenaRulesMode@ mode, Track@ track, int positionMs, float mouseX) {
             track.firstMs = selection.firstMs;
             track.spanMs = selection.spanMs;
-            track.showEdges = false;
             DrawTrack(track, positionMs, mouseX, false);
             int cursorMs = track.TimeAt(mouseX);
             int fromMs = Math::Min(selection.anchorMs, cursorMs);
@@ -143,7 +267,6 @@ namespace GhostSeeker {
                 return;
             }
             zoomStartMs = Playback::loopStartMs;
-            zoomVersion = Playback::rangeVersion;
             lastZoomAt = Time::Now;
         }
 
@@ -154,39 +277,52 @@ namespace GhostSeeker {
             float height = track.radius * 1.8f;
             float y = track.y;
             vec4 color = vec4(0.4f, 1, 0.82f, 1);
-            draw.AddLine(vec2(x1, y), vec2(x2, y), vec4(0.15f, 0.9f, 0.65f, 0.35f), height * 2);
-            draw.AddLine(vec2(x1, y - height), vec2(x1, y + height), color, 2);
-            draw.AddLine(vec2(x2, y - height), vec2(x2, y + height), color, 2);
+            draw.AddLine(
+                vec2(x1, y),
+                vec2(x2, y),
+                vec4(0.15f, 0.9f, 0.65f, 0.35f),
+                height * 2
+            );
+            draw.AddLine(
+                vec2(x1, y - height),
+                vec2(x1, y + height),
+                color,
+                2
+            );
+            draw.AddLine(
+                vec2(x2, y - height),
+                vec2(x2, y + height),
+                color,
+                2
+            );
             string range = Time::Format(fromMs) + " - " + Time::Format(toMs);
             UI::SetTooltip(range + "  (" + Time::Format(toMs - fromMs) + ")");
         }
 
-        void RenderTrack(CSmArenaRulesMode@ mode, int positionMs, int durationMs) {
+        void RenderTrack(CSmArenaRulesMode@ mode, int positionMs, int width) {
             auto buttons = UI::ButtonFlags::MouseButtonLeft | UI::ButtonFlags::MouseButtonMiddle;
-            UI::InvisibleButton("##ghost-timeline", vec2(330, 24), buttons);
-            Track track(UI::GetItemRect(), durationMs);
+            UI::InvisibleButton("##ghost-timeline", vec2(width, 24), buttons);
+            Track track(UI::GetItemRect(), int(mode.Now));
             if (track.right <= track.left) return;
 
             bool hovered = UI::IsItemHovered();
             bool clicked = UI::IsItemClicked();
-            if (clicked) dragVersion = Playback::rangeVersion;
-            bool held = UI::IsItemActive() &&
-                        UI::IsMouseDown(UI::MouseButton::Left) &&
-                        dragVersion == Playback::rangeVersion;
-            bool dragging = held && UI::IsMouseDragging(UI::MouseButton::Left, 1.0f);
+            if (clicked) {
+                @selection = null;
+                scrubbing = true;
+            }
+            if (!UI::IsItemActive() || !UI::IsMouseDown(UI::MouseButton::Left)) scrubbing = false;
+            bool dragging = scrubbing && UI::IsMouseDragging(UI::MouseButton::Left, 1.0f);
             float mouseX = UI::GetMousePos().x;
             if (selection !is null) {
-                if (selection.version == Playback::rangeVersion && !clicked) {
-                    RenderSelection(mode, track, positionMs, mouseX);
-                    return;
-                }
-                @selection = null;
+                RenderSelection(mode, track, positionMs, mouseX);
+                return;
             }
 
             bool ctrl = UI::IsKeyDown(UI::Key::LeftCtrl) || UI::IsKeyDown(UI::Key::RightCtrl);
             bool canPan = ctrl || Playback::loopSpanMs > 0;
-            if (canPan || (held && zoomStartMs >= 0)) {
-                track.Zoom(positionMs, hovered || held, mouseX, Time::Now, canPan);
+            if (canPan || (scrubbing && zoomStartMs >= 0)) {
+                track.Zoom(positionMs, hovered || scrubbing, mouseX, Time::Now, canPan);
                 if (Playback::loopSpanMs > 0) {
                     Playback::MoveLoop(mode, track.firstMs);
                     track.firstMs = Playback::loopStartMs;
@@ -195,7 +331,7 @@ namespace GhostSeeker {
                 zoomStartMs = -1;
             }
 
-            if (!held && UI::IsItemClicked(UI::MouseButton::Middle)) {
+            if (!scrubbing && UI::IsItemClicked(UI::MouseButton::Middle)) {
                 @selection = Selection(track, mouseX);
                 DrawTrack(track, positionMs, mouseX, false);
                 return;
@@ -208,12 +344,11 @@ namespace GhostSeeker {
                 !clicked
             ) return;
 
-            int targetMs = track.TimeAt(mouseX);
-            int limitMs = Math::Min(durationMs, int(mode.Now));
+            int targetMs = marker >= 0 ? Playback::checkpoints[marker] : track.TimeAt(mouseX);
+            int limitMs = track.limitMs;
             if (clicked || dragging) {
-                if (clicked && marker >= 0) targetMs = Playback::checkpoints[marker];
                 Playback::Seek(mode, Math::Min(targetMs, limitMs));
-            } else if (!held) {
+            } else if (!scrubbing) {
                 float wheel = UI::GetMouseWheelDelta();
                 if (wheel != 0 && positionMs >= 0) {
                     int steps = Math::Max(1, int(Math::Abs(wheel)));
@@ -223,11 +358,12 @@ namespace GhostSeeker {
                 }
             }
 
-            string hint = Time::Format(Math::Min(targetMs, limitMs));
-            if (marker >= 0) hint = "CP " + (marker + 1) + "  " + Time::Format(Playback::checkpoints[marker]);
+            string hint = Time::Format(targetMs);
+            if (marker >= 0) hint = "CP " + (marker + 1) + "  " + hint;
             if (zoomStartMs >= 0) {
-                hint += "   [" + Time::Format(track.firstMs) + " - " + Time::Format(track.firstMs + track.spanMs) + "]";
+                hint += "   [" + Time::Format(track.firstMs) + " - " + Time::Format(track.endMs) + "]";
             }
+            if (targetMs > limitMs) hint += "\nAvailable up to " + Time::Format(limitMs);
             if (Playback::loopSpanMs > 0) hint += "\nMiddle-click to stop looping";
             UI::SetTooltip(hint);
         }
@@ -241,31 +377,142 @@ namespace GhostSeeker {
             float y = track.y;
             vec4 tint = vec4(0.20f, 0.85f, 1, alpha);
             vec4 ink = vec4(0.58f, 0.95f, 1, available ? 0.8f + 0.2f * speed : 0.3f);
-            draw.AddLine(vec2(outer, y), vec2(inner, y), tint, radius * 4);
-            draw.AddLine(vec2(inner, y - radius * 2), vec2(inner, y + radius * 2), ink, radius * 0.25f);
+            draw.AddLine(
+                vec2(outer, y),
+                vec2(inner, y),
+                tint,
+                radius * 4
+            );
+            draw.AddLine(
+                vec2(inner, y - radius * 2),
+                vec2(inner, y + radius * 2),
+                ink,
+                radius * 0.25f
+            );
             float center = (inner + outer) * 0.5f;
             float offset = direction * radius * 0.55f;
             vec2 tip(center + offset, y);
-            draw.AddLine(vec2(center - offset, y - radius), tip, ink, radius * 0.4f);
-            draw.AddLine(tip, vec2(center - offset, y + radius), ink, radius * 0.4f);
+            draw.AddLine(
+                vec2(center - offset, y - radius),
+                tip,
+                ink,
+                radius * 0.4f
+            );
+            draw.AddLine(
+                tip,
+                vec2(center - offset, y + radius),
+                ink,
+                radius * 0.4f
+            );
+        }
+
+        const array<int> rulerSteps = {
+            1,
+            2,
+            5,
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            15000,
+            30000,
+            60000,
+            120000,
+            300000,
+            600000,
+            900000,
+            1800000,
+            3600000,
+            7200000,
+            18000000,
+            36000000,
+            72000000,
+            180000000,
+            360000000,
+            720000000
+        };
+
+        void DrawRuler(UI::DrawList@ draw, Track@ track) {
+            UI::PushFontSize(rulerFontSize);
+            float scale = UI::GetScale();
+            float spacing = UI::MeasureString(Time::Format(track.endMs)).x + 20 * scale;
+            double msPerPixel = double(track.spanMs) / (track.right - track.left);
+            uint index = 0;
+            while (index + 1 < rulerSteps.Length && rulerSteps[index] < spacing * msPerPixel) {
+                index++;
+            }
+            int major = rulerSteps[index];
+            int minor = major % 5 == 0 ? major / 5 : Math::Max(1, major / 2);
+            float y = track.y + track.radius * 2;
+            vec4 ink(0.78f, 0.85f, 0.93f, 0.85f);
+            vec4 faint(0.70f, 0.79f, 0.89f, 0.45f);
+            int first = track.TimeAt(0);
+            int last = track.TimeAt(Display::GetWidth());
+            for (int64 tick = first - first % minor; tick <= last; tick += minor) {
+                float x = track.X(int(tick));
+                if (x < track.left ||
+                    x < 0 ||
+                    x > Display::GetWidth()
+                ) continue;
+                bool labeled = tick % major == 0;
+                float height = (labeled ? 4 : 2) * scale;
+                draw.AddLine(
+                    vec2(x, y),
+                    vec2(x, y + height),
+                    labeled ? ink : faint,
+                    scale
+                );
+                if (!labeled) continue;
+                string label = Time::Format(int(tick));
+                if (major >= 1000) label = label.Split(".")[0];
+                float left = x - UI::MeasureString(label).x * 0.5f;
+                draw.AddText(vec2(left, y + 4 * scale), ink, label);
+            }
+            UI::PopFontSize();
         }
 
         int DrawTrack(Track@ track, int positionMs, float mouseX, bool active) {
             auto draw = UI::GetWindowDrawList();
             float y = track.y;
             float radius = track.radius;
+            DrawRuler(draw, track);
             float thickness = radius * 0.7f;
             vec4 accent = active ? vec4(0.9f, 0.9f, 0.9f, 1) : vec4(0.75f, 0.82f, 0.92f, 1);
             vec4 base = zoomStartMs >= 0 ? vec4(0.22f, 0.65f, 0.76f, 0.8f) : vec4(0.48f, 0.54f, 0.62f, 0.55f);
-            draw.AddLine(vec2(track.left, y), vec2(track.right, y), base, thickness);
-            int endMs = track.firstMs + track.spanMs;
+            draw.AddLine(
+                vec2(track.left, y),
+                vec2(track.right, y),
+                base,
+                thickness
+            );
             if (positionMs > track.firstMs) {
-                float x = track.X(Math::Min(positionMs, endMs));
-                draw.AddLine(vec2(track.left, y), vec2(x, y), accent, thickness);
+                float x = track.X(Math::Min(positionMs, track.endMs));
+                draw.AddLine(
+                    vec2(track.left, y),
+                    vec2(x, y),
+                    accent,
+                    thickness
+                );
+            }
+            vec4 unavailable = vec4(1.0f, 0.38f, 0.40f, 0.92f);
+            if (track.limitMs < track.endMs) {
+                float x = track.X(Math::Max(track.firstMs, track.limitMs));
+                draw.AddLine(
+                    vec2(x, y),
+                    vec2(track.right, y),
+                    unavailable,
+                    thickness
+                );
             }
             if (track.showEdges) {
                 DrawEdge(draw, track, -1, track.firstMs > 0);
-                DrawEdge(draw, track, 1, endMs < Playback::durationMs);
+                DrawEdge(draw, track, 1, track.endMs < Playback::durationMs);
             }
 
             float nearest = radius;
@@ -273,7 +520,7 @@ namespace GhostSeeker {
             for (uint i = 0; i < Playback::checkpoints.Length; i++) {
                 int splitMs = Playback::checkpoints[i];
                 if (splitMs < track.firstMs) continue;
-                if (splitMs > endMs) break;
+                if (splitMs > track.endMs) break;
                 float x = track.X(splitMs);
                 float distance = Math::Abs(mouseX - x);
                 if (active && distance < nearest) {
@@ -282,9 +529,15 @@ namespace GhostSeeker {
                 }
 
                 float height = radius * 1.35f;
-                draw.AddLine(vec2(x, y - height), vec2(x, y + height), vec4(1, 0.78f, 0.34f, 1), radius * 0.4f);
+                vec4 color = splitMs > track.limitMs ? unavailable : vec4(1, 0.78f, 0.34f, 1);
+                draw.AddLine(
+                    vec2(x, y - height),
+                    vec2(x, y + height),
+                    color,
+                    radius * 0.4f
+                );
             }
-            if (positionMs >= track.firstMs && positionMs <= endMs) {
+            if (positionMs >= track.firstMs && positionMs <= track.endMs) {
                 draw.AddCircleFilled(vec2(track.X(positionMs), y), radius, accent);
             }
             return marker;

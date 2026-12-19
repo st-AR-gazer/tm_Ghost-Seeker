@@ -18,15 +18,14 @@ namespace GhostSeeker {
 
         void Update() {
             if (!initialized) return;
-            if (!enabled) Playback::pausedMs = -1;
-            Playback::UpdateClock();
-            if (enabled) {
-                auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
-                Playback::UpdateRange(mode);
-                Playback::UpdateLoop(mode);
-            } else if (Playback::durationMs > 0) {
-                Playback::ResetRange();
+            auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
+            Playback::UpdateClock(mode);
+            if (!enabled) {
+                if (Playback::durationMs > 0 || !Playback::choices.IsEmpty()) Playback::ResetRange();
+                return;
             }
+            Playback::UpdateRange(mode);
+            Playback::UpdateLoop(mode);
         }
 
         void RenderMenu() {
@@ -36,7 +35,7 @@ namespace GhostSeeker {
         void Render() {
             if (!initialized ||
                 !enabled ||
-                Playback::durationMs == 0
+                (Playback::durationMs == 0 && Playback::choices.IsEmpty())
             ) return;
             if (hideWithGame && !UI::IsGameUIVisible()) return;
             if (hideWithOverlay && !UI::IsOverlayShown()) return;
@@ -44,8 +43,14 @@ namespace GhostSeeker {
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
             if (!Playback::CanSeek(mode)) return;
 
+            if (Playback::durationMs == 0) {
+                Ui::ChooseRecording();
+                return;
+            }
+
             auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar
-                | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
+                | UI::WindowFlags::NoMove | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
+            Ui::PositionWindow();
             UI::SetNextWindowBgAlpha(0.82f);
             if (UI::Begin(pluginName + "###ghost-seeker", flags)) Ui::RenderTimeline(mode);
             UI::End();

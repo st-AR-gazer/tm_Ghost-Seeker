@@ -8,5 +8,9 @@ namespace GhostSeeker {
         bool hideWithOverlay = false;
         [Setting category="General" name="Scroll step (ms)" min=1 max=1000]
         int wheelStepMs = 10;
+        [Setting category="General" name="Allow read-only Dev offsets" description="Helps identify a spectated ghost and its time when loading mid-run. Turn off to skip memory reads. InterceptProc stays active."]
+        bool allowMemoryFallback = true;
+        [Setting hidden name="Timeline width"]
+        int timelineWidth = 330;
     }
 }

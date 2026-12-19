@@ -2,7 +2,6 @@ namespace GhostSeeker {
     namespace Ui {
         bool editingTime = false;
         bool focusTime = false;
-        uint editVersion = 0;
         string timeInput;
         string timeError;
 
@@ -33,7 +32,6 @@ namespace GhostSeeker {
         }
 
         void RenderTimestamp(CSmArenaRulesMode@ mode, int positionMs) {
-            if (editVersion != Playback::rangeVersion) editingTime = false;
             if (!editingTime) {
                 string label = positionMs < 0 ? "-:--.---" : Time::Format(positionMs);
                 UI::PushStyleColor(UI::Col::Button, vec4(0));
@@ -41,9 +39,8 @@ namespace GhostSeeker {
                 UI::PopStyleColor();
                 if (UI::IsItemHovered()) UI::SetTooltip("Click to seek by time");
                 if (clicked) {
-                    timeInput = positionMs < 0 ? "" : Time::Format(positionMs);
+                    timeInput = positionMs < 0 ? "" : label;
                     timeError = "";
-                    editVersion = Playback::rangeVersion;
                     editingTime = true;
                     focusTime = true;
                 }
@@ -77,8 +74,7 @@ namespace GhostSeeker {
                 return;
             }
 
-            int startMs = Playback::loopStartMs;
-            if (Playback::loopSpanMs > 0 && (targetMs < startMs || targetMs >= startMs + Playback::loopSpanMs)) {
+            if (Playback::loopSpanMs > 0 && (targetMs < Playback::loopStartMs || targetMs >= Playback::loopEndMs)) {
                 Playback::StopLoop();
                 zoomStartMs = -1;
             }

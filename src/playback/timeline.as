@@ -7,14 +7,16 @@ namespace GhostSeeker {
         array<int> checkpoints;
 
         void ResetRange() {
-            controlsClock = false;
-            hadTarget = false;
-            StopLoop();
+            ClearTarget();
+            ClearRange();
+            nextRefreshAt = 0;
+        }
+
+        void ClearRange() {
+            ReleasePlayback();
             if (durationMs > 0) rangeVersion++;
-            pausedMs = -1;
             checkpoints.Resize(0);
             durationMs = 0;
-            nextRefreshAt = 0;
         }
 
         void UpdateRange(CSmArenaRulesMode@ mode) {
@@ -26,24 +28,29 @@ namespace GhostSeeker {
             uint64 now = Time::Now;
             if (now < nextRefreshAt) return;
             nextRefreshAt = now + refreshIntervalMs;
-            auto recording = LongestRun(mode.DataFileMgr);
-            auto client = GetClientFiles();
-            if (client !is mode.DataFileMgr) {
-                auto other = LongestRun(client);
-                if (ReadDuration(other) > ReadDuration(recording)) @recording = other;
+            auto recording = ResolveTarget(mode);
+            if (recording is null) {
+                if (durationMs > 0) ClearRange();
+                return;
             }
 
-            int longestMs = ReadDuration(recording);
-            if (durationMs != longestMs) {
-                controlsClock = false;
-                hadTarget = false;
-                durationMs = longestMs;
+            int timeMs = ReadDuration(recording);
+            if (durationMs != timeMs ||
+                recording.Id.Value != recordingId ||
+                recording.Nickname != recordingName
+            ) {
+                if (durationMs > 0) ReleasePlayback();
+                recordingId = recording.Id.Value;
+                recordingName = recording.Nickname;
+                durationMs = timeMs;
                 rangeVersion++;
-                pausedMs = -1;
+            }
+            if (pending !is null) RestorePlayback(mode);
+            if (startMs < 0) {
+                int live = LiveStart(mode);
+                if (live >= 0) RecordStart(mode, live);
             }
             checkpoints.Resize(0);
-            if (recording is null) return;
-
             auto result = recording.Result;
             uint previousMs = 0;
             for (uint i = 0; i < result.Checkpoints.Length; i++) {
@@ -52,35 +59,16 @@ namespace GhostSeeker {
                 checkpoints.InsertLast(int(splitMs));
                 previousMs = splitMs;
             }
-        }
-
-        CGameDataFileManagerScript@ GetClientFiles() {
-            auto network = GetApp().Network;
-            if (network is null || network.ClientManiaAppPlayground is null) return null;
-            return network.ClientManiaAppPlayground.DataFileMgr;
-        }
-
-        CGameGhostScript@ LongestRun(CGameDataFileManagerScript@ files) {
-            if (files is null) return null;
-
-            CGameGhostScript@ longest;
-            int longestMs = 0;
-            for (uint i = 0; i < files.Ghosts.Length; i++) {
-                auto recording = files.Ghosts[i];
-                int timeMs = ReadDuration(recording);
-                if (timeMs <= longestMs) continue;
-                @longest = recording;
-                longestMs = timeMs;
-            }
-            return longest;
+            if (sectionIndex >= 0 &&
+                (Boundary(sectionIndex) != originalStartMs ||
+                 Boundary(sectionIndex + 1) != originalStartMs + loopSpanMs)) StopLoop();
         }
 
         int ReadDuration(CGameGhostScript@ recording) {
             if (recording is null || recording.Result is null) return 0;
 
             uint timeMs = recording.Result.Time;
-            if (timeMs > 0 && timeMs <= 0x7fffffff) return int(timeMs);
-            return 0;
+            return timeMs <= 0x7fffffff ? int(timeMs) : 0;
         }
 
         bool IsForcedSpectator(CGamePlaygroundScript@ script) {
@@ -91,7 +79,10 @@ namespace GhostSeeker {
 
         bool CanSeek(CSmArenaRulesMode@ mode) {
             auto network = GetApp().Network;
-            if (mode is null || GetApp().CurrentPlayground is null) return false;
+            if (mode is null ||
+                mode !is GetApp().PlaygroundScript ||
+                GetApp().CurrentPlayground is null
+            ) return false;
             if (network is null || network.IsMultiInternet) return false;
             return IsForcedSpectator(mode) && mode.Now <= 0x7fffffff;
         }
@@ -103,11 +94,13 @@ namespace GhostSeeker {
         }
 
         void Seek(CSmArenaRulesMode@ mode, int positionMs) {
-            if (!CanSeek(mode) || mode !is GetApp().PlaygroundScript) return;
-            if (positionMs < 0 || positionMs > int(mode.Now)) return;
-            if (durationMs == 0 || positionMs > durationMs) return;
+            if (!CanSeek(mode)) return;
+            if (durationMs == 0 ||
+                positionMs < 0 ||
+                positionMs > Math::Min(durationMs, int(mode.Now))
+            ) return;
 
-            if (loopSpanMs > 0) positionMs = Math::Clamp(positionMs, loopStartMs, loopStartMs + loopSpanMs - 1);
+            if (loopSpanMs > 0) positionMs = Math::Clamp(positionMs, loopStartMs, loopEndMs - 1);
             int requestedStartMs = int(mode.Now) - positionMs;
             if (pausedMs >= 0) pausedMs = positionMs;
             settingStart = true;
@@ -116,7 +109,6 @@ namespace GhostSeeker {
             } catch {
                 settingStart = false;
                 ClearClock();
-                StopLoop();
                 log(
                     "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
                     LogLevel::Warning,

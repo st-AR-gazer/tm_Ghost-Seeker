@@ -5,7 +5,6 @@ namespace GhostSeeker {
         int loopSpanMs = 0;
         int originalStartMs = 0;
         int sectionIndex = -1;
-        uint loopVersion = 0;
 
         int Boundary(uint index) {
             if (index == 0) return 0;
@@ -23,7 +22,7 @@ namespace GhostSeeker {
         }
 
         bool StartLoop(CSmArenaRulesMode@ mode, int firstMs, int endMs, int index = -1) {
-            if (!CanSeek(mode) || mode !is GetApp().PlaygroundScript) return false;
+            if (!CanSeek(mode)) return false;
             if (firstMs < 0 ||
                 endMs <= firstMs ||
                 endMs > durationMs ||
@@ -34,7 +33,6 @@ namespace GhostSeeker {
             originalStartMs = firstMs;
             loopStartMs = firstMs;
             loopSpanMs = endMs - firstMs;
-            loopVersion = rangeVersion;
             pausedMs = -1;
             Seek(mode, firstMs);
             return true;
@@ -43,13 +41,18 @@ namespace GhostSeeker {
         void StopLoop() {
             loopStartMs = 0;
             loopSpanMs = 0;
+            sectionIndex = -1;
+        }
+
+        int get_loopEndMs() {
+            return loopStartMs + loopSpanMs;
         }
 
         void MoveLoop(CSmArenaRulesMode@ mode, int firstMs) {
             if (firstMs == loopStartMs || firstMs > int(mode.Now)) return;
             loopStartMs = Math::Clamp(firstMs, 0, durationMs - loopSpanMs);
             int positionMs = Position(int(mode.Now));
-            if (positionMs < loopStartMs || positionMs >= loopStartMs + loopSpanMs) Seek(mode, loopStartMs);
+            if (positionMs < loopStartMs || positionMs >= loopEndMs) Seek(mode, loopStartMs);
         }
 
         void UpdateLoop(CSmArenaRulesMode@ mode) {
@@ -60,25 +63,16 @@ namespace GhostSeeker {
                 return;
             }
 
-            int positionMs = int(mode.Now) - startMs;
-            if (loopSpanMs == 0) {
-                int restartMs = durationMs - Math::Min(finishLeadMs, durationMs / 4);
-                if (pausedMs < 0 && (positionMs >= restartMs || (lostTarget && positionMs > 0))) {
-                    Seek(mode, 0);
-                }
-                return;
-            }
-            bool sectionChanged = sectionIndex >= 0 &&
-                                  (Boundary(uint(sectionIndex)) != originalStartMs ||
-                                   Boundary(uint(sectionIndex + 1)) != originalStartMs + loopSpanMs);
-            if (loopVersion != rangeVersion || sectionChanged) {
-                StopLoop();
-                return;
-            }
             if (pausedMs >= 0) return;
+            int positionMs = int(mode.Now) - startMs;
+            int leadMs = Math::Min(finishLeadMs, (loopSpanMs > 0 ? loopSpanMs : durationMs) / 4);
+            if (loopSpanMs == 0) {
+                if (positionMs >= durationMs - leadMs || (lostTarget && positionMs > 0)) Seek(mode, 0);
+                return;
+            }
 
             int elapsedMs = positionMs - loopStartMs;
-            int leadMs = loopStartMs + loopSpanMs == durationMs ? Math::Min(finishLeadMs, loopSpanMs / 4) : 0;
+            if (loopEndMs != durationMs) leadMs = 0;
             if (elapsedMs < 0 || lostTarget) {
                 Seek(mode, loopStartMs);
             } else if (elapsedMs >= loopSpanMs - leadMs) {
