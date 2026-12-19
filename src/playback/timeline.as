@@ -7,6 +7,9 @@ namespace GhostSeeker {
         array<int> checkpoints;
 
         void ResetRange() {
+            controlsClock = false;
+            hadTarget = false;
+            StopLoop();
             if (durationMs > 0) rangeVersion++;
             pausedMs = -1;
             checkpoints.Resize(0);
@@ -23,7 +26,6 @@ namespace GhostSeeker {
             uint64 now = Time::Now;
             if (now < nextRefreshAt) return;
             nextRefreshAt = now + refreshIntervalMs;
-
             auto recording = LongestRun(mode.DataFileMgr);
             auto client = GetClientFiles();
             if (client !is mode.DataFileMgr) {
@@ -33,11 +35,12 @@ namespace GhostSeeker {
 
             int longestMs = ReadDuration(recording);
             if (durationMs != longestMs) {
+                controlsClock = false;
+                hadTarget = false;
                 durationMs = longestMs;
                 rangeVersion++;
                 pausedMs = -1;
             }
-
             checkpoints.Resize(0);
             if (recording is null) return;
 
@@ -104,10 +107,27 @@ namespace GhostSeeker {
             if (positionMs < 0 || positionMs > int(mode.Now)) return;
             if (durationMs == 0 || positionMs > durationMs) return;
 
+            if (loopSpanMs > 0) positionMs = Math::Clamp(positionMs, loopStartMs, loopStartMs + loopSpanMs - 1);
             int requestedStartMs = int(mode.Now) - positionMs;
             if (pausedMs >= 0) pausedMs = positionMs;
-            mode.Ghosts_SetStartTime(requestedStartMs);
+            settingStart = true;
+            try {
+                mode.Ghosts_SetStartTime(requestedStartMs);
+            } catch {
+                settingStart = false;
+                ClearClock();
+                StopLoop();
+                log(
+                    "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
+                    LogLevel::Warning,
+                    120,
+                    "GhostSeeker::Playback::Seek"
+                );
+                return;
+            }
+            settingStart = false;
             RecordStart(mode, requestedStartMs);
+            controlsClock = true;
         }
     }
 }

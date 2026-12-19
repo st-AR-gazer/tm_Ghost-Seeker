@@ -21,7 +21,9 @@ namespace GhostSeeker {
             if (!enabled) Playback::pausedMs = -1;
             Playback::UpdateClock();
             if (enabled) {
-                Playback::UpdateRange(cast<CSmArenaRulesMode>(GetApp().PlaygroundScript));
+                auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
+                Playback::UpdateRange(mode);
+                Playback::UpdateLoop(mode);
             } else if (Playback::durationMs > 0) {
                 Playback::ResetRange();
             }

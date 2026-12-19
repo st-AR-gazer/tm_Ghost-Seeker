@@ -5,6 +5,9 @@ namespace GhostSeeker {
         int pausedMs = -1;
         uint lastNow = 0;
         bool wasSpectating = false;
+        bool settingStart = false;
+        bool controlsClock = false;
+        bool hadTarget = false;
 
         void StartClock() {
             Dev::InterceptProc("CSmArenaRulesMode", "Ghosts_SetStartTime", ObserveStart);
@@ -16,6 +19,8 @@ namespace GhostSeeker {
         }
 
         void ClearClock() {
+            controlsClock = false;
+            hadTarget = false;
             @clockMode = null;
             startMs = -1;
             pausedMs = -1;
@@ -24,10 +29,20 @@ namespace GhostSeeker {
         }
 
         bool ObserveStart(CMwStack &in stack, CMwNod@ node) {
+            if (settingStart) return true;
             auto mode = cast<CSmArenaRulesMode>(node);
             if (mode is null || mode !is GetApp().PlaygroundScript) return true;
 
             int timeMs = stack.CurrentInt(0);
+            if (controlsClock &&
+                mode is clockMode &&
+                mode.Now >= lastNow &&
+                timeMs == int(mode.Now) &&
+                App::enabled &&
+                durationMs > 0 &&
+                CanSeek(mode)
+            ) return false;
+            controlsClock = false;
             if (pausedMs >= 0 && timeMs != int(mode.Now) - pausedMs) pausedMs = -1;
             RecordStart(mode, timeMs);
             return true;
@@ -76,6 +91,16 @@ namespace GhostSeeker {
             if (pausedMs >= 0 && clockMode.Now != lastNow) Seek(clockMode, pausedMs);
             lastNow = clockMode.Now;
             wasSpectating = spectating;
+        }
+
+        bool LostTarget() {
+            auto client = GetApp().Network.PlaygroundClientScriptAPI;
+            if (client is null) return false;
+
+            auto target = client.GetSpectatorTargetType();
+            bool lost = hadTarget && target == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::None;
+            hadTarget = target == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::Single;
+            return lost;
         }
     }
 }
