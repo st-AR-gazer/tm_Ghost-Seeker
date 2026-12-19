@@ -45,7 +45,7 @@ namespace GhostSkimmer {
             if (visibleRange != Playback::rangeVersion) {
                 visibleRange = Playback::rangeVersion;
                 @selection = null;
-                zoomStartMs = -1;
+                zoomStartMs = Playback::loopSpanMs > 0 ? Playback::loopStartMs :-1;
                 editingTime = false;
                 scrubbing = false;
             }
@@ -222,13 +222,13 @@ namespace GhostSkimmer {
             bool showEdges = false;
             float panSpeed = 0;
 
-            Track(const vec4 &in rect, int nowMs) {
+            Track(const vec4 &in rect, int seekLimitMs) {
                 radius = rect.w * 0.22f;
                 left = rect.x + radius;
                 right = rect.x + rect.z - radius;
                 y = rect.y + rect.w * 0.5f;
                 spanMs = Playback::durationMs;
-                limitMs = Math::Min(spanMs, nowMs);
+                limitMs = seekLimitMs;
             }
 
             float Fraction(float x) {
@@ -353,7 +353,7 @@ namespace GhostSkimmer {
         void RenderTrack(CSmArenaRulesMode@ mode, int positionMs, int width) {
             auto buttons = UI::ButtonFlags::MouseButtonLeft | UI::ButtonFlags::MouseButtonMiddle;
             UI::InvisibleButton("##ghost-timeline", vec2(width, 24), buttons);
-            Track track(UI::GetItemRect(), int(mode.Now));
+            Track track(UI::GetItemRect(), Playback::SeekLimit(mode));
             if (track.right <= track.left) return;
 
             bool hovered = UI::IsItemHovered();

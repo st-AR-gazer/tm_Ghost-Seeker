@@ -83,7 +83,7 @@ namespace GhostSkimmer {
             } else {
                 targetMs = ParseTimestamp(text);
             }
-            int limitMs = Math::Min(Playback::durationMs, int(mode.Now));
+            int limitMs = Playback::SeekLimit(mode);
             if (targetMs < 0 || targetMs > limitMs) {
                 timeError = targetMs < 0 ? "Enter seconds, m:ss.mmm or cp 45" : "Latest time: " + Time::Format(limitMs);
                 focusTime = true;

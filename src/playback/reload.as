@@ -28,14 +28,12 @@ namespace GhostSkimmer {
                 state["controlled"] = controlsClock;
                 state["loopStart"] = loopStartMs;
                 state["loopSpan"] = loopSpanMs;
-                state["section"] = sectionIndex;
-                state["original"] = originalStartMs;
                 Json::ToFile(IO::FromStorageFolder("reload.json"), state);
             } catch {
                 log(
                     "Could not save ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    35,
+                    33,
                     "GhostSkimmer::Playback::SavePlayback"
                 );
             }
@@ -78,21 +76,17 @@ namespace GhostSkimmer {
                 ) return ghost;
 
                 bool controlled = bool(state["controlled"]);
-                int section = int(state["section"]);
-                int original = int(state["original"]);
                 RecordStart(mode, start);
                 pausedMs = paused;
                 controlsClock = controlled;
                 loopStartMs = first;
                 loopSpanMs = span;
-                sectionIndex = section;
-                originalStartMs = original;
                 return ghost;
             } catch {
                 log(
                     "Could not restore ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    92,
+                    86,
                     "GhostSkimmer::Playback::SavePlayback"
                 );
                 return live;

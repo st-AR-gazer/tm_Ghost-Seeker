@@ -3,34 +3,25 @@ namespace GhostSkimmer {
         const int finishLeadMs = 60;
         int loopStartMs = 0;
         int loopSpanMs = 0;
-        int originalStartMs = 0;
-        int sectionIndex = -1;
-
-        int Boundary(uint index) {
-            if (index == 0) return 0;
-            if (index > checkpoints.Length) return durationMs;
-            return checkpoints[index - 1];
-        }
 
         bool StartSection(CSmArenaRulesMode@ mode, int timeMs) {
             if (checkpoints.Length == 0) return false;
-            uint index = 0;
-            while (index < checkpoints.Length && checkpoints[index] <= timeMs) {
-                index++;
+            int firstMs = 0;
+            for (uint i = 0; i < checkpoints.Length; i++) {
+                if (checkpoints[i] > timeMs) return StartLoop(mode, firstMs, checkpoints[i]);
+                firstMs = checkpoints[i];
             }
-            return StartLoop(mode, Boundary(index), Boundary(index + 1), int(index));
+            return StartLoop(mode, firstMs, durationMs);
         }
 
-        bool StartLoop(CSmArenaRulesMode@ mode, int firstMs, int endMs, int index = -1) {
-            if (!CanSeek(mode)) return false;
-            if (firstMs < 0 ||
+        bool StartLoop(CSmArenaRulesMode@ mode, int firstMs, int endMs) {
+            if (!CanSeek(mode) ||
+                firstMs < 0 ||
+                firstMs > SeekLimit(mode) ||
                 endMs <= firstMs ||
-                endMs > durationMs ||
-                firstMs > int(mode.Now)
+                endMs > durationMs
             ) return false;
 
-            sectionIndex = index;
-            originalStartMs = firstMs;
             loopStartMs = firstMs;
             loopSpanMs = endMs - firstMs;
             pausedMs = -1;
@@ -41,7 +32,6 @@ namespace GhostSkimmer {
         void StopLoop() {
             loopStartMs = 0;
             loopSpanMs = 0;
-            sectionIndex = -1;
         }
 
         int get_loopEndMs() {
@@ -49,7 +39,7 @@ namespace GhostSkimmer {
         }
 
         void MoveLoop(CSmArenaRulesMode@ mode, int firstMs) {
-            if (firstMs == loopStartMs || firstMs > int(mode.Now)) return;
+            if (firstMs == loopStartMs || firstMs > SeekLimit(mode)) return;
             loopStartMs = Math::Clamp(firstMs, 0, durationMs - loopSpanMs);
             int positionMs = Position(int(mode.Now));
             if (positionMs < loopStartMs || positionMs >= loopEndMs) Seek(mode, loopStartMs);

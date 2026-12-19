@@ -26,20 +26,6 @@ namespace GhostSkimmer {
             return current is null ? 0 : current.duration;
         }
 
-        void ReleasePlayback() {
-            controlsClock = false;
-            hadTarget = false;
-            pausedMs = -1;
-            StopLoop();
-        }
-
-        void ClearTarget() {
-            reloadPending = false;
-            instanceId = noGhost;
-            @preferred = null;
-            choices.Resize(0);
-        }
-
         bool ObserveTarget(CMwStack &in stack, CMwNod@ node) {
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
             if (mode is null ||

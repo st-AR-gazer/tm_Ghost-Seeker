@@ -22,8 +22,14 @@ namespace GhostSkimmer {
             ClearClock();
         }
 
+        void ReleasePlayback() {
+            controlsClock = false;
+            hadTarget = false;
+            pausedMs = -1;
+            StopLoop();
+        }
+
         void ClearClock() {
-            ReleasePlayback();
             @clockMode = null;
             startMs = -1;
             lastNow = 0;
@@ -54,7 +60,10 @@ namespace GhostSkimmer {
             if (clockMode !is null && (mode !is clockMode || mode.Now < lastNow)) ResetRange();
             if (timeMs < 0) {
                 ClearClock();
-                rangeVersion++;
+                if (current !is null) {
+                    ReleasePlayback();
+                    rangeVersion++;
+                }
                 return;
             }
 

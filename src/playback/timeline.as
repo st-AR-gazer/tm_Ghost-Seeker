@@ -4,18 +4,25 @@ namespace GhostSkimmer {
         uint64 nextRefreshAt = 0;
         uint rangeVersion = 0;
         array<int> checkpoints;
+        CMwNod@ checkpointSource;
+        uint checkpointCount = 0;
 
         void ResetRange() {
-            ClearTarget();
-            ClearRange();
+            reloadPending = false;
+            instanceId = noGhost;
+            @preferred = null;
+            choices.Resize(0);
+            SetRecording(null);
             nextRefreshAt = 0;
         }
 
-        void ClearRange() {
-            ReleasePlayback();
-            if (durationMs > 0) rangeVersion++;
+        void SetRecording(Recording@ next) {
+            if (current is next) return;
+            if (current !is null) ReleasePlayback();
+            @current = next;
+            rangeVersion++;
+            @checkpointSource = null;
             checkpoints.Resize(0);
-            @current = null;
         }
 
         void UpdateRange(CSmArenaRulesMode@ mode) {
@@ -29,32 +36,31 @@ namespace GhostSkimmer {
             nextRefreshAt = now + refreshIntervalMs;
             auto recording = ResolveTarget(mode);
             if (recording is null) {
-                if (durationMs > 0) ClearRange();
+                SetRecording(null);
                 return;
             }
 
             if (current is null || !current.Matches(recording)) {
-                if (current !is null) ReleasePlayback();
-                @current = preferred is null ? Recording(recording) : preferred;
-                rangeVersion++;
+                SetRecording(preferred is null ? Recording(recording) : preferred);
                 if (pausedMs >= 0) Seek(mode, pausedMs);
             }
             if (startMs < 0) {
                 int live = LiveStart(mode);
                 if (live >= 0) RecordStart(mode, live);
             }
-            checkpoints.Resize(0);
             auto result = recording.Result;
+            if (result is checkpointSource && result.Checkpoints.Length == checkpointCount) return;
+            @checkpointSource = result;
+            checkpointCount = result.Checkpoints.Length;
+            checkpoints.Resize(0);
             uint previousMs = 0;
-            for (uint i = 0; i < result.Checkpoints.Length; i++) {
+            for (uint i = 0; i < checkpointCount; i++) {
                 uint splitMs = result.Checkpoints[i];
+                if (splitMs == 0 || splitMs > result.Time) @checkpointSource = null;
                 if (splitMs <= previousMs || splitMs >= result.Time) continue;
                 checkpoints.InsertLast(int(splitMs));
                 previousMs = splitMs;
             }
-            if (sectionIndex >= 0 &&
-                (Boundary(sectionIndex) != originalStartMs ||
-                 Boundary(sectionIndex + 1) != originalStartMs + loopSpanMs)) StopLoop();
         }
 
         int ReadDuration(CGameGhostScript@ recording) {
@@ -86,11 +92,15 @@ namespace GhostSkimmer {
             return Math::Clamp(nowMs - startMs, 0, durationMs);
         }
 
+        int SeekLimit(CSmArenaRulesMode@ mode) {
+            return Math::Min(durationMs, int(mode.Now));
+        }
+
         void Seek(CSmArenaRulesMode@ mode, int positionMs) {
             if (!CanSeek(mode)) return;
             if (durationMs == 0 ||
                 positionMs < 0 ||
-                positionMs > Math::Min(durationMs, int(mode.Now))
+                positionMs > SeekLimit(mode)
             ) return;
 
             if (loopSpanMs > 0) positionMs = Math::Clamp(positionMs, loopStartMs, loopEndMs - 1);
@@ -102,10 +112,11 @@ namespace GhostSkimmer {
             } catch {
                 settingStart = false;
                 ClearClock();
+                ReleasePlayback();
                 log(
                     "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    105,
+                    116,
                     "GhostSkimmer::Playback::Seek"
                 );
                 return;
