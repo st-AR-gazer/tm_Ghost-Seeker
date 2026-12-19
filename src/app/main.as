@@ -18,6 +18,7 @@ namespace GhostSeeker {
 
         void Update() {
             if (!initialized) return;
+            if (!enabled) Playback::pausedMs = -1;
             Playback::UpdateClock();
             if (enabled) {
                 Playback::UpdateRange(cast<CSmArenaRulesMode>(GetApp().PlaygroundScript));

@@ -2,6 +2,7 @@ namespace GhostSeeker {
     namespace Playback {
         CSmArenaRulesMode@ clockMode;
         int startMs = -1;
+        int pausedMs = -1;
         uint lastNow = 0;
         bool wasSpectating = false;
 
@@ -17,6 +18,7 @@ namespace GhostSeeker {
         void ClearClock() {
             @clockMode = null;
             startMs = -1;
+            pausedMs = -1;
             lastNow = 0;
             wasSpectating = false;
         }
@@ -25,7 +27,9 @@ namespace GhostSeeker {
             auto mode = cast<CSmArenaRulesMode>(node);
             if (mode is null || mode !is GetApp().PlaygroundScript) return true;
 
-            RecordStart(mode, stack.CurrentInt(0));
+            int timeMs = stack.CurrentInt(0);
+            if (pausedMs >= 0 && timeMs != int(mode.Now) - pausedMs) pausedMs = -1;
+            RecordStart(mode, timeMs);
             return true;
         }
 
@@ -43,6 +47,17 @@ namespace GhostSeeker {
             wasSpectating = IsForcedSpectator(mode);
         }
 
+        void TogglePause(CSmArenaRulesMode@ mode) {
+            if (!CanSeek(mode)) return;
+            if (pausedMs < 0) {
+                pausedMs = Position(int(mode.Now));
+            } else {
+                int positionMs = pausedMs;
+                pausedMs = -1;
+                Seek(mode, positionMs);
+            }
+        }
+
         void UpdateClock() {
             if (clockMode is null) return;
             if (clockMode !is GetApp().PlaygroundScript || clockMode.Now < lastNow) {
@@ -58,6 +73,7 @@ namespace GhostSeeker {
                 return;
             }
 
+            if (pausedMs >= 0 && clockMode.Now != lastNow) Seek(clockMode, pausedMs);
             lastNow = clockMode.Now;
             wasSpectating = spectating;
         }

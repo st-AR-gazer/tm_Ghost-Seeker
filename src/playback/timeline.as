@@ -4,9 +4,12 @@ namespace GhostSeeker {
         uint64 nextRefreshAt = 0;
         int durationMs = 0;
         uint rangeVersion = 0;
+        array<int> checkpoints;
 
         void ResetRange() {
             if (durationMs > 0) rangeVersion++;
+            pausedMs = -1;
+            checkpoints.Resize(0);
             durationMs = 0;
             nextRefreshAt = 0;
         }
@@ -21,13 +24,31 @@ namespace GhostSeeker {
             if (now < nextRefreshAt) return;
             nextRefreshAt = now + refreshIntervalMs;
 
-            int longestMs = LongestRun(mode.DataFileMgr);
+            auto recording = LongestRun(mode.DataFileMgr);
             auto client = GetClientFiles();
-            if (client !is mode.DataFileMgr) longestMs = Math::Max(longestMs, LongestRun(client));
-            if (durationMs == longestMs) return;
+            if (client !is mode.DataFileMgr) {
+                auto other = LongestRun(client);
+                if (ReadDuration(other) > ReadDuration(recording)) @recording = other;
+            }
 
-            durationMs = longestMs;
-            rangeVersion++;
+            int longestMs = ReadDuration(recording);
+            if (durationMs != longestMs) {
+                durationMs = longestMs;
+                rangeVersion++;
+                pausedMs = -1;
+            }
+
+            checkpoints.Resize(0);
+            if (recording is null) return;
+
+            auto result = recording.Result;
+            uint previousMs = 0;
+            for (uint i = 0; i < result.Checkpoints.Length; i++) {
+                uint splitMs = result.Checkpoints[i];
+                if (splitMs <= previousMs || splitMs >= result.Time) continue;
+                checkpoints.InsertLast(int(splitMs));
+                previousMs = splitMs;
+            }
         }
 
         CGameDataFileManagerScript@ GetClientFiles() {
@@ -36,14 +57,19 @@ namespace GhostSeeker {
             return network.ClientManiaAppPlayground.DataFileMgr;
         }
 
-        int LongestRun(CGameDataFileManagerScript@ files) {
-            if (files is null) return 0;
+        CGameGhostScript@ LongestRun(CGameDataFileManagerScript@ files) {
+            if (files is null) return null;
 
+            CGameGhostScript@ longest;
             int longestMs = 0;
             for (uint i = 0; i < files.Ghosts.Length; i++) {
-                longestMs = Math::Max(longestMs, ReadDuration(files.Ghosts[i]));
+                auto recording = files.Ghosts[i];
+                int timeMs = ReadDuration(recording);
+                if (timeMs <= longestMs) continue;
+                @longest = recording;
+                longestMs = timeMs;
             }
-            return longestMs;
+            return longest;
         }
 
         int ReadDuration(CGameGhostScript@ recording) {
@@ -68,6 +94,7 @@ namespace GhostSeeker {
         }
 
         int Position(int nowMs) {
+            if (pausedMs >= 0) return pausedMs;
             if (startMs < 0 || durationMs == 0) return -1;
             return Math::Clamp(nowMs - startMs, 0, durationMs);
         }
@@ -78,6 +105,7 @@ namespace GhostSeeker {
             if (durationMs == 0 || positionMs > durationMs) return;
 
             int requestedStartMs = int(mode.Now) - positionMs;
+            if (pausedMs >= 0) pausedMs = positionMs;
             mode.Ghosts_SetStartTime(requestedStartMs);
             RecordStart(mode, requestedStartMs);
         }
