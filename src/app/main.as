@@ -1,48 +1,51 @@
-namespace GhostScout {
+namespace GhostSeeker {
     namespace App {
+        bool initialized = false;
+
         void Start() {
             if (initialized) return;
-
+            Playback::StartClock();
             initialized = true;
-            if (windowOpen) Playback::Update();
-            log("Loaded " + pluginName, LogLevel::Debug, -1, "GhostScout::App::Start");
+            log("Loaded " + pluginName, LogLevel::Debug, 9, "GhostSeeker::App::Start");
         }
 
         void Shutdown() {
             if (!initialized) return;
-
-            Playback::Reset();
+            Playback::StopClock();
+            Playback::ResetRange();
             initialized = false;
         }
 
         void Update() {
-            if (initialized && windowOpen) Playback::Update();
-        }
-
-        void SetWindowOpen(bool open) {
-            if (windowOpen == open) return;
-
-            windowOpen = open;
-            if (open) Playback::Update();
-            else Playback::Reset();
+            if (!initialized) return;
+            Playback::UpdateClock();
+            if (enabled) {
+                Playback::UpdateRange(cast<CSmArenaRulesMode>(GetApp().PlaygroundScript));
+            } else if (Playback::durationMs > 0) {
+                Playback::ResetRange();
+            }
         }
 
         void RenderMenu() {
-            if (!initialized) return;
-            if (UI::MenuItem(pluginName, "", windowOpen)) SetWindowOpen(!windowOpen);
+            if (initialized && UI::MenuItem(pluginName, "", enabled)) enabled = !enabled;
         }
 
-        void RenderInterface() {
-            if (!initialized || !windowOpen) return;
+        void Render() {
+            if (!initialized ||
+                !enabled ||
+                Playback::durationMs == 0
+            ) return;
             if (hideWithGame && !UI::IsGameUIVisible()) return;
             if (hideWithOverlay && !UI::IsOverlayShown()) return;
 
-            bool open = windowOpen;
-            if (UI::Begin(pluginName + "###ghost-scout", open, UI::WindowFlags::AlwaysAutoResize)) {
-                Ui::RenderPlayer();
-            }
+            auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
+            if (!Playback::CanSeek(mode)) return;
+
+            auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar
+                | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
+            UI::SetNextWindowBgAlpha(0.82f);
+            if (UI::Begin(pluginName + "###ghost-seeker", flags)) Ui::RenderTimeline(mode);
             UI::End();
-            if (!open) SetWindowOpen(false);
         }
     }
 }

@@ -1,23 +1,23 @@
 void Main() {
-    GhostScout::App::Start();
+    GhostSeeker::App::Start();
 }
 
 void Update(float dt) {
-    GhostScout::App::Update();
+    GhostSeeker::App::Update();
 }
 
 void RenderMenu() {
-    GhostScout::App::RenderMenu();
+    GhostSeeker::App::RenderMenu();
 }
 
-void RenderInterface() {
-    GhostScout::App::RenderInterface();
+void Render() {
+    GhostSeeker::App::Render();
 }
 
 void OnDisabled() {
-    GhostScout::App::Shutdown();
+    GhostSeeker::App::Shutdown();
 }
 
 void OnDestroyed() {
-    GhostScout::App::Shutdown();
+    GhostSeeker::App::Shutdown();
 }

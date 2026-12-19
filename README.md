@@ -1,23 +1,23 @@
-# Ghost Scout
+# Ghost Seeker
 
-A Trackmania 2020 plugin for inspecting ghost runs in Openplanet.
+A Trackmania 2020 plugin for seeking ghost runs in Openplanet.
 
-The 'Ghost Scout' plugin rewritten from scratch using the ideas behind the existing plugin 'Ghost Scrubber' as a base. As the previous DEV is MIA and has not been heard from in years, this plugin is meant as a rough replacement for that one. And as a lightweight alternative for the more expansive Ghosts++ plugin, which covers what this plugin does and more. 
+The 'Ghost Seeker' plugin rewritten from scratch using the ideas behind the existing plugin 'Ghost Scrubber' as a base. As the previous DEV is MIA and has not been heard from in years, this plugin is meant as a rough replacement for that one. And as a lightweight alternative for the more expansive Ghosts++ plugin, which covers what this plugin does and more.
 
 ## Build
 
-Run `python _build.py` in the repository root to create `GhostScout.op`. Packaging does not compile AngelScript.
+Run `python _build.py -o GhostSeeker` in the repository root to create `GhostSeeker.op`. Packaging does not compile AngelScript.
 
 ## Source
 
 - `src/initialization.as` forwards Openplanet callbacks.
 - `src/app` owns the window, settings and plugin lifecycle.
 - `src/playback` reads session state and validates run timing.
-- `src/ui` renders the player panel.
+- `src/ui` renders the scrubber.
 - `src/toolkit` contains shared logging and utilities.
 
 ## Credits
 
 Made by me, ar
 Though [Ghosts++ by XertroV](https://github.com/XertroV/tm-ghosts-plus-plus) was used as a reference for
-spectator state and some playback stuff. 
+spectator state and some playback stuff.
