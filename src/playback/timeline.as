@@ -2,7 +2,6 @@ namespace GhostSkimmer {
     namespace Playback {
         const uint refreshIntervalMs = 250;
         uint64 nextRefreshAt = 0;
-        int durationMs = 0;
         uint rangeVersion = 0;
         array<int> checkpoints;
 
@@ -16,7 +15,7 @@ namespace GhostSkimmer {
             ReleasePlayback();
             if (durationMs > 0) rangeVersion++;
             checkpoints.Resize(0);
-            durationMs = 0;
+            @current = null;
         }
 
         void UpdateRange(CSmArenaRulesMode@ mode) {
@@ -34,18 +33,12 @@ namespace GhostSkimmer {
                 return;
             }
 
-            int timeMs = ReadDuration(recording);
-            if (durationMs != timeMs ||
-                recording.Id.Value != recordingId ||
-                recording.Nickname != recordingName
-            ) {
-                if (durationMs > 0) ReleasePlayback();
-                recordingId = recording.Id.Value;
-                recordingName = recording.Nickname;
-                durationMs = timeMs;
+            if (current is null || !current.Matches(recording)) {
+                if (current !is null) ReleasePlayback();
+                @current = preferred is null ? Recording(recording) : preferred;
                 rangeVersion++;
+                if (pausedMs >= 0) Seek(mode, pausedMs);
             }
-            if (pending !is null) RestorePlayback(mode);
             if (startMs < 0) {
                 int live = LiveStart(mode);
                 if (live >= 0) RecordStart(mode, live);
@@ -112,7 +105,7 @@ namespace GhostSkimmer {
                 log(
                     "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    112,
+                    105,
                     "GhostSkimmer::Playback::Seek"
                 );
                 return;

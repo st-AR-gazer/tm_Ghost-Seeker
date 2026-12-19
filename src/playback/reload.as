@@ -1,6 +1,6 @@
 namespace GhostSkimmer {
     namespace Playback {
-        Json::Value@ pending;
+        bool reloadPending = false;
         const uint reloadWindowMs = 10000;
 
         bool IsCurrentSession(Json::Value@ state, CSmArenaRulesMode@ mode) {
@@ -20,8 +20,8 @@ namespace GhostSkimmer {
                 state["map"] = GetApp().RootMap.MapInfo.MapUid;
                 state["saved"] = Time::Now;
                 state["now"] = mode.Now;
-                state["id"] = recordingId;
-                state["name"] = recordingName;
+                state["id"] = current.id;
+                state["name"] = current.name;
                 state["duration"] = durationMs;
                 state["start"] = mode is clockMode ? startMs :-1;
                 state["paused"] = pausedMs;
@@ -41,60 +41,62 @@ namespace GhostSkimmer {
             }
         }
 
-        void LoadPlayback() {
+        CGameGhostScript@ RestorePlayback(
+            CSmArenaRulesMode@ mode,
+            const array<CGameGhostScript@> &in runs,
+            CGameGhostScript@ live
+        ) {
+            reloadPending = false;
             string path = IO::FromStorageFolder("reload.json");
-            if (!IO::FileExists(path)) return;
+            if (!IO::FileExists(path)) return live;
             try {
                 auto state = Json::FromFile(path);
                 IO::Delete(path);
-                auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
-                if (!CanSeek(mode) || !IsCurrentSession(state, mode)) return;
-                int duration = int(state["duration"]);
+                if (!IsCurrentSession(state, mode)) return live;
+                uint id = uint(state["id"]);
+                auto ghost = live is null ? FindRun(runs, id) : live;
+                int duration = ReadDuration(ghost);
+                if (ghost is null ||
+                    ghost.Id.Value != id ||
+                    ghost.Nickname != string(state["name"]) ||
+                    duration != int(state["duration"])
+                ) return live;
+
+                int start = int(state["start"]);
                 int span = int(state["loopSpan"]);
                 int first = int(state["loopStart"]);
                 int paused = int(state["paused"]);
-                if (duration <= 0 ||
+                if (startMs >= 0 ||
+                    start < 0 ||
+                    start > int(mode.Now) ||
                     paused < -1 ||
                     paused > duration ||
                     span < 0 ||
                     span > duration ||
                     first < 0 ||
                     first > duration - span
-                ) return;
-                recordingName = string(state["name"]);
-                recordingId = uint(state["id"]);
-                @pending = state;
+                ) return ghost;
+
+                bool controlled = bool(state["controlled"]);
+                int section = int(state["section"]);
+                int original = int(state["original"]);
+                RecordStart(mode, start);
+                pausedMs = paused;
+                controlsClock = controlled;
+                loopStartMs = first;
+                loopSpanMs = span;
+                sectionIndex = section;
+                originalStartMs = original;
+                return ghost;
             } catch {
                 log(
-                    "Could not read ghost playback: " + getExceptionInfo(),
+                    "Could not restore ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    68,
-                    "GhostSkimmer::Playback::LoadPlayback"
+                    92,
+                    "GhostSkimmer::Playback::SavePlayback"
                 );
+                return live;
             }
-        }
-
-        void RestorePlayback(CSmArenaRulesMode@ mode) {
-            auto state = pending;
-            @pending = null;
-            if (startMs >= 0) return;
-
-            if (!IsCurrentSession(state, mode) ||
-                uint(state["id"]) != recordingId ||
-                string(state["name"]) != recordingName ||
-                int(state["duration"]) != durationMs
-            ) return;
-
-            int start = int(state["start"]);
-            if (start < 0 || start > int(mode.Now)) return;
-            RecordStart(mode, start);
-            pausedMs = int(state["paused"]);
-            controlsClock = bool(state["controlled"]);
-            loopStartMs = int(state["loopStart"]);
-            loopSpanMs = int(state["loopSpan"]);
-            sectionIndex = int(state["section"]);
-            originalStartMs = int(state["original"]);
-            if (pausedMs >= 0) Seek(mode, pausedMs);
         }
     }
 }

@@ -28,9 +28,10 @@ namespace GhostSkimmer {
                 UI::SetNextItemWidth(250);
                 if (UI::BeginCombo("##recording", "Choose the spectated ghost")) {
                     for (uint i = 0; i < Playback::choices.Length; i++) {
-                        if (UI::Selectable(Playback::choices[i] + "##ghost-" + i, false)) {
-                            Playback::recordingName = "";
-                            Playback::recordingId = Playback::runIds[i];
+                        auto choice = Playback::choices[i];
+                        string label = choice.name + "  " + Time::Format(choice.duration);
+                        if (UI::Selectable(label + "##ghost-" + choice.id, false)) {
+                            @Playback::preferred = choice;
                             Playback::nextRefreshAt = 0;
                         }
                     }
@@ -83,7 +84,7 @@ namespace GhostSkimmer {
             UI::SameLine();
             UI::TextDisabled(total);
             bool overTotal = UI::IsItemHovered();
-            if (overTotal) UI::SetTooltip(Playback::recordingName);
+            if (overTotal) UI::SetTooltip(Playback::current.name);
             UI::SameLine();
             if (App::defaultView) UI::PushStyleColor(UI::Col::Button, vec4(0.45f, 0.45f, 0.45f, 0.6f));
             UI::BeginDisabled(App::defaultView);

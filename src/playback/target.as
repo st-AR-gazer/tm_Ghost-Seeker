@@ -2,10 +2,29 @@ namespace GhostSkimmer {
     namespace Playback {
         const uint noGhost = 0xffffffff;
         uint instanceId = noGhost;
-        uint recordingId = noGhost;
-        string recordingName;
-        array<uint> runIds;
-        array<string> choices;
+        Recording@ current;
+        Recording@ preferred;
+        array<Recording@> choices;
+
+        class Recording {
+            uint id;
+            string name;
+            int duration;
+
+            Recording(CGameGhostScript@ ghost) {
+                id = ghost.Id.Value;
+                name = ghost.Nickname;
+                duration = ReadDuration(ghost);
+            }
+
+            bool Matches(CGameGhostScript@ ghost) const {
+                return id == ghost.Id.Value && name == ghost.Nickname && duration == ReadDuration(ghost);
+            }
+        }
+
+        int get_durationMs() {
+            return current is null ? 0 : current.duration;
+        }
 
         void ReleasePlayback() {
             controlsClock = false;
@@ -15,11 +34,9 @@ namespace GhostSkimmer {
         }
 
         void ClearTarget() {
-            @pending = null;
+            reloadPending = false;
             instanceId = noGhost;
-            recordingId = noGhost;
-            recordingName = "";
-            runIds.Resize(0);
+            @preferred = null;
             choices.Resize(0);
         }
 
@@ -37,38 +54,43 @@ namespace GhostSkimmer {
             return true;
         }
 
+        CGameGhostScript@ FindRun(const array<CGameGhostScript@> &in runs, uint id) {
+            for (uint i = 0; i < runs.Length; i++) {
+                if (runs[i].Id.Value == id) return runs[i];
+            }
+            return null;
+        }
+
         void CollectRuns(CGameDataFileManagerScript@ files, array<CGameGhostScript@> &inout runs) {
             if (files is null) return;
             for (uint i = 0; i < files.Ghosts.Length; i++) {
                 auto ghost = files.Ghosts[i];
-                if (ReadDuration(ghost) == 0 || runIds.Find(ghost.Id.Value) >= 0) continue;
-                runIds.InsertLast(ghost.Id.Value);
+                if (ReadDuration(ghost) == 0 || FindRun(runs, ghost.Id.Value) !is null) continue;
                 runs.InsertLast(ghost);
             }
         }
 
         CGameGhostScript@ ResolveTarget(CSmArenaRulesMode@ mode) {
-            bool wasSingle = runIds.Length == 1;
             choices.Resize(0);
-            runIds.Resize(0);
             array<CGameGhostScript@> runs;
             CollectRuns(mode.DataFileMgr, runs);
             auto client = GetApp().Network.ClientManiaAppPlayground;
             if (client !is null && client.DataFileMgr !is mode.DataFileMgr) CollectRuns(client.DataFileMgr, runs);
             if (runs.IsEmpty()) return null;
-            if (runs.Length == 1) return runs[0];
-
-            int index = runIds.Find(recordingId);
-            if (!wasSingle && index >= 0) {
-                if (recordingName.Length == 0) return runs[index];
-                int expected = pending is null ? durationMs : int(pending["duration"]);
-                if (runs[index].Nickname == recordingName && ReadDuration(runs[index]) == expected) return runs[index];
+            bool single = runs.Length == 1;
+            if (!single && preferred !is null) {
+                auto ghost = FindRun(runs, preferred.id);
+                if (ghost !is null && preferred.Matches(ghost)) return ghost;
             }
-
-            auto match = MatchSpectator(mode, runs);
-            if (match !is null) return match;
+            @preferred = null;
+            auto match = single ? runs[0] : MatchSpectator(mode, runs);
+            if (reloadPending) @match = RestorePlayback(mode, runs, match);
+            if (match !is null) {
+                if (!single) @preferred = Recording(match);
+                return match;
+            }
             for (uint i = 0; i < runs.Length; i++) {
-                choices.InsertLast(runs[i].Nickname + "  " + Time::Format(ReadDuration(runs[i])));
+                choices.InsertLast(Recording(runs[i]));
             }
             return null;
         }

@@ -10,7 +10,7 @@ namespace GhostSkimmer {
         bool hadTarget = false;
 
         void StartClock() {
-            LoadPlayback();
+            reloadPending = true;
             Dev::InterceptProc("CGamePlaygroundUIConfig", "Spectator_SetForcedTarget_Ghost", ObserveTarget);
             Dev::InterceptProc("CSmArenaRulesMode", "Ghosts_SetStartTime", ObserveStart);
         }
