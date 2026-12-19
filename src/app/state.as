@@ -10,6 +10,10 @@ namespace GhostSeeker {
         int wheelStepMs = 10;
         [Setting category="General" name="Allow read-only Dev offsets" description="Helps identify a spectated ghost and its time when loading mid-run. Turn off to skip memory reads. InterceptProc stays active."]
         bool allowMemoryFallback = true;
+        [Setting hidden]
+        bool defaultView = true;
+        [Setting hidden]
+        vec3 homeView = vec3(0);
         [Setting hidden name="Timeline width"]
         int timelineWidth = 330;
     }

@@ -4,7 +4,9 @@ namespace GhostSeeker {
         const float edgeFraction = 0.05f;
         const int minWidth = 120;
         const int gripWidth = 16;
-        const int screenMargin = 24;
+        const int screenMargin = 7;
+        const int resetWidth = 26;
+        float menuHeight = 0;
         const int minVisible = 80;
         const float rulerFontSize = 13;
         float controlsWidth = 0;
@@ -66,19 +68,39 @@ namespace GhostSeeker {
             UI::SameLine();
             string loopIcon = Playback::loopSpanMs > 0 ? Icons::Refresh + " " : "";
             string total = loopIcon + Time::Format(Playback::durationMs);
-            int width = Math::Max(minWidth, App::timelineWidth);
+            float scale = UI::GetScale();
+            vec2 padding = UI::GetStyleVarVec2(UI::StyleVar::WindowPadding);
+            vec2 spacing = UI::GetStyleVarVec2(UI::StyleVar::ItemSpacing);
+            controlsWidth = UI::GetCursorScreenPos().x -
+                            windowPos.x +
+                            UI::MeasureString(total).x +
+                            padding.x +
+                            3 * spacing.x +
+                            (resetWidth + gripWidth) * scale;
+            int width = App::defaultView ? int((windowSize.x - controlsWidth) / scale) : App::timelineWidth;
+            width = Math::Max(minWidth, width);
             RenderTrack(mode, positionMs, width);
             UI::SameLine();
             UI::TextDisabled(total);
             bool overTotal = UI::IsItemHovered();
             if (overTotal) UI::SetTooltip(Playback::recordingName);
             UI::SameLine();
-            vec2 padding = UI::GetStyleVarVec2(UI::StyleVar::WindowPadding);
-            controlsWidth = UI::GetCursorScreenPos().x - windowPos.x + padding.x + (gripWidth - width) * UI::GetScale();
+            if (App::defaultView) UI::PushStyleColor(UI::Col::Button, vec4(0.45f, 0.45f, 0.45f, 0.6f));
+            UI::BeginDisabled(App::defaultView);
+            float paddingY = UI::GetStyleVarVec2(UI::StyleVar::FramePadding).y;
+            UI::PushStyleVar(UI::StyleVar::FramePadding, vec2(0, paddingY));
+            bool reset = UI::Button(Icons::Home + "##reset-view", vec2(resetWidth, 24));
+            UI::PopStyleVar();
+            UI::EndDisabled();
+            if (App::defaultView) UI::PopStyleColor();
+            if (UI::IsItemHovered()) UI::SetTooltip("Click to return home. Right-click to save this position and width.");
+            if (UI::IsItemClicked(UI::MouseButton::Right)) SaveHome();
+            if (reset) App::defaultView = true;
+            UI::SameLine();
             RenderGrip(width);
             vec4 grip = UI::GetItemRect();
             float rowBottom = grip.y + grip.w - windowPos.y;
-            float gap = UI::GetStyleVarVec2(UI::StyleVar::ItemSpacing).y / UI::GetScale();
+            float gap = spacing.y / scale;
             UI::Dummy(vec2(0, Math::Max(0.0f, rulerFontSize - gap)));
             if (!UI::IsMouseClicked(UI::MouseButton::Left) || !UI::IsWindowFocused()) return;
             vec2 offset = UI::GetMousePos() - windowPos;
@@ -93,17 +115,44 @@ namespace GhostSeeker {
                 offset.x < padding.x ||
                 offset.x >= windowSize.x - padding.x
             ) {
+                App::timelineWidth = width;
                 moving = true;
                 moveOffset = offset;
             }
         }
 
+        float MenuOffset() {
+            return UI::IsOverlayShown() ? menuHeight : 0;
+        }
+
+        void SaveHome() {
+            App::homeView = vec3(windowPos.x, Math::Max(0.0f, windowPos.y - MenuOffset()), windowSize.x);
+            App::defaultView = true;
+        }
+
         void PositionWindow() {
-            if (windowSize.x <= 0) return;
-            if (!UI::IsMouseDown(UI::MouseButton::Left)) moving = false;
-            vec2 pos = moving ? UI::GetMousePos() - moveOffset : windowPos;
+            bool mouseDown = UI::IsMouseDown(UI::MouseButton::Left);
+            if (!mouseDown)                                           moving           = false;
+            if (moving && UI::IsMouseDragging(UI::MouseButton::Left)) App::defaultView = false;
             float scale = UI::GetScale();
+            int margin = int(screenMargin * scale);
+            vec3 home = App::homeView;
+            if (home.z == 0) home = vec3(margin, 6 * scale, Display::GetWidth() - 2 * margin);
+            home.y += MenuOffset();
+            if (!mouseDown &&
+                windowPos.x == int(home.x) &&
+                windowPos.y == int(home.y) &&
+                windowSize.x == home.z
+            ) {
+                App::defaultView = true;
+            }
+            if (!App::defaultView && windowSize.x <= 0) return;
+            vec2 pos = moving ? UI::GetMousePos() - moveOffset : windowPos;
             float width = controlsWidth + Math::Max(minWidth, App::timelineWidth) * scale;
+            if (App::defaultView) {
+                pos = vec2(home.x, home.y);
+                width = home.z;
+            }
             float visible = minVisible * scale;
             float x = Math::Clamp(pos.x, visible - width, Display::GetWidth() - visible);
             float bottom = Math::Max(0.0f, Display::GetHeight() - windowSize.y);
@@ -124,7 +173,8 @@ namespace GhostSeeker {
                 resizeAt = now;
                 resizeWidth = width;
             }
-            if (active) {
+            if (active && UI::IsMouseDragging(UI::MouseButton::Left, 1.0f)) {
+                App::defaultView = false;
                 float scale = UI::GetScale();
                 float delta = (x - resizeX) / scale;
                 float step = float(Math::Min(now - resizeAt, uint64(100))) * 0.8f;

@@ -6,6 +6,10 @@ void Update(float dt) {
     GhostSeeker::App::Update();
 }
 
+void RenderMenuMain() {
+    GhostSeeker::Ui::menuHeight = UI::GetWindowSize().y;
+}
+
 void RenderMenu() {
     GhostSeeker::App::RenderMenu();
 }
