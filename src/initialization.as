@@ -1,27 +1,27 @@
 void Main() {
-    GhostSeeker::App::Start();
+    GhostSkimmer::App::Start();
 }
 
 void Update(float dt) {
-    GhostSeeker::App::Update();
+    GhostSkimmer::App::Update();
 }
 
 void RenderMenuMain() {
-    GhostSeeker::Ui::menuHeight = UI::GetWindowSize().y;
+    GhostSkimmer::Ui::menuHeight = UI::GetWindowSize().y;
 }
 
 void RenderMenu() {
-    GhostSeeker::App::RenderMenu();
+    GhostSkimmer::App::RenderMenu();
 }
 
 void Render() {
-    GhostSeeker::App::Render();
+    GhostSkimmer::App::Render();
 }
 
 void OnDisabled() {
-    GhostSeeker::App::Shutdown();
+    GhostSkimmer::App::Shutdown();
 }
 
 void OnDestroyed() {
-    GhostSeeker::App::Shutdown();
+    GhostSkimmer::App::Shutdown();
 }

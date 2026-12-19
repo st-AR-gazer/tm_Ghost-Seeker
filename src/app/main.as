@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace App {
         bool initialized = false;
 
@@ -6,7 +6,7 @@ namespace GhostSeeker {
             if (initialized) return;
             Playback::StartClock();
             initialized = true;
-            log("Loaded " + pluginName, LogLevel::Debug, 9, "GhostSeeker::App::Start");
+            log("Loaded " + pluginName, LogLevel::Debug, 9, "GhostSkimmer::App::Start");
         }
 
         void Shutdown() {
@@ -52,7 +52,7 @@ namespace GhostSeeker {
                 | UI::WindowFlags::NoMove | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
             Ui::PositionWindow();
             UI::SetNextWindowBgAlpha(0.82f);
-            if (UI::Begin(pluginName + "###ghost-seeker", flags)) Ui::RenderTimeline(mode);
+            if (UI::Begin(pluginName + "###ghost-skimmer", flags)) Ui::RenderTimeline(mode);
             UI::End();
         }
     }

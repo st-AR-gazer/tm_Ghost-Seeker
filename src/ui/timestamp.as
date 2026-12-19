@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Ui {
         bool editingTime = false;
         bool focusTime = false;

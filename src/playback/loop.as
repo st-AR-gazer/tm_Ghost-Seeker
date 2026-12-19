@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         const int finishLeadMs = 60;
         int loopStartMs = 0;

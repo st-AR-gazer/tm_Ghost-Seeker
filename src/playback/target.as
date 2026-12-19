@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         const uint noGhost = 0xffffffff;
         uint instanceId = noGhost;

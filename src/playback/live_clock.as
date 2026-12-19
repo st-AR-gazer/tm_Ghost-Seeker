@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         bool offsetsBlocked = false;
         bool layoutChecked = false;
@@ -10,7 +10,7 @@ namespace GhostSeeker {
                 "Disabled Dev offsets until plugin reload. " + reason,
                 LogLevel::Warning,
                 9,
-                "GhostSeeker::Playback::BlockOffsets"
+                "GhostSkimmer::Playback::BlockOffsets"
             );
         }
 

@@ -1,8 +1,8 @@
 [SettingsTab name="Reset" icon="Undo" order=98]
-void RenderGhostSeekerResetSettingsTab() {
+void RenderGhostSkimmerResetSettingsTab() {
     if (UI::Button("Restore original home view")) {
-        GhostSeeker::App::homeView = vec3(0);
-        GhostSeeker::App::defaultView = true;
+        GhostSkimmer::App::homeView = vec3(0);
+        GhostSkimmer::App::defaultView = true;
     }
     UI::Separator();
     if (UI::Button("Reset all settings")) {
@@ -14,6 +14,6 @@ void RenderGhostSeekerResetSettingsTab() {
 }
 
 [SettingsTab name="Logging" icon="ListAlt" order=99]
-void RenderGhostSeekerLoggingSettingsTab() {
-    logging::RenderSettingsUI("ghost-seeker-logging");
+void RenderGhostSkimmerLoggingSettingsTab() {
+    logging::RenderSettingsUI("ghost-skimmer-logging");
 }

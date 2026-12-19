@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         CSmArenaRulesMode@ clockMode;
         int startMs = -1;

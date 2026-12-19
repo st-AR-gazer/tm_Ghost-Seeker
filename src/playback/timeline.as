@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         const uint refreshIntervalMs = 250;
         uint64 nextRefreshAt = 0;
@@ -113,7 +113,7 @@ namespace GhostSeeker {
                     "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
                     LogLevel::Warning,
                     112,
-                    "GhostSeeker::Playback::Seek"
+                    "GhostSkimmer::Playback::Seek"
                 );
                 return;
             }

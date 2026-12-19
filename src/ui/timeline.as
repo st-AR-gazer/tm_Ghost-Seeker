@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Ui {
         const int maxZoomMs = 10000;
         const float edgeFraction = 0.05f;
@@ -24,7 +24,7 @@ namespace GhostSeeker {
 
         void ChooseRecording() {
             auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar;
-            if (UI::Begin(pluginName + "###ghost-seeker-choice", flags)) {
+            if (UI::Begin(pluginName + "###ghost-skimmer-choice", flags)) {
                 UI::SetNextItemWidth(250);
                 if (UI::BeginCombo("##recording", "Choose the spectated ghost")) {
                     for (uint i = 0; i < Playback::choices.Length; i++) {

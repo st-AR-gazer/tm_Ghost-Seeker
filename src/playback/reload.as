@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace Playback {
         Json::Value@ pending;
         const uint reloadWindowMs = 10000;
@@ -36,7 +36,7 @@ namespace GhostSeeker {
                     "Could not save ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
                     35,
-                    "GhostSeeker::Playback::SavePlayback"
+                    "GhostSkimmer::Playback::SavePlayback"
                 );
             }
         }
@@ -69,7 +69,7 @@ namespace GhostSeeker {
                     "Could not read ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
                     68,
-                    "GhostSeeker::Playback::LoadPlayback"
+                    "GhostSkimmer::Playback::LoadPlayback"
                 );
             }
         }

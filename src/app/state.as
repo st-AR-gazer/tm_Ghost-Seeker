@@ -1,4 +1,4 @@
-namespace GhostSeeker {
+namespace GhostSkimmer {
     namespace App {
         [Setting category="General" name="Show scrubber while spectating"]
         bool enabled = true;
