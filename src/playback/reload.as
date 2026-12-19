@@ -35,7 +35,7 @@ namespace GhostSeeker {
                 log(
                     "Could not save ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    120,
+                    35,
                     "GhostSeeker::Playback::SavePlayback"
                 );
             }
@@ -68,7 +68,7 @@ namespace GhostSeeker {
                 log(
                     "Could not read ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    120,
+                    68,
                     "GhostSeeker::Playback::LoadPlayback"
                 );
             }

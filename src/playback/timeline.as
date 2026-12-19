@@ -112,7 +112,7 @@ namespace GhostSeeker {
                 log(
                     "Could not seek to " + positionMs + " ms: " + getExceptionInfo(),
                     LogLevel::Warning,
-                    120,
+                    112,
                     "GhostSeeker::Playback::Seek"
                 );
                 return;

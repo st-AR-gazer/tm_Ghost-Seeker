@@ -9,7 +9,7 @@ namespace GhostSeeker {
             log(
                 "Disabled Dev offsets until plugin reload. " + reason,
                 LogLevel::Warning,
-                120,
+                9,
                 "GhostSeeker::Playback::BlockOffsets"
             );
         }
