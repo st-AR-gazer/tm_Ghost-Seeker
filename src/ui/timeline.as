@@ -5,7 +5,7 @@ namespace GhostSkimmer {
         const int minWidth = 120;
         const int gripWidth = 16;
         const int screenMargin = 7;
-        const int resetWidth = 26;
+        const int iconWidth = 26;
         float menuHeight = 0;
         const int minVisible = 80;
         const float rulerFontSize = 13;
@@ -41,6 +41,14 @@ namespace GhostSkimmer {
             UI::End();
         }
 
+        bool IconButton(const string &in label) {
+            float paddingY = UI::GetStyleVarVec2(UI::StyleVar::FramePadding).y;
+            UI::PushStyleVar(UI::StyleVar::FramePadding, vec2(0, paddingY));
+            bool clicked = UI::Button(label, vec2(iconWidth, 24));
+            UI::PopStyleVar();
+            return clicked;
+        }
+
         void RenderTimeline(CSmArenaRulesMode@ mode) {
             if (visibleRange != Playback::rangeVersion) {
                 visibleRange = Playback::rangeVersion;
@@ -52,7 +60,14 @@ namespace GhostSkimmer {
             windowPos = UI::GetWindowPos();
             windowSize = UI::GetWindowSize();
             int positionMs = Playback::Position(int(mode.Now));
-            if (UI::Button(Icons::Undo + "##restart")) Playback::Seek(mode, Playback::loopStartMs);
+            if (IconButton(Icons::Question + "##controls")) {
+                App::openControls = true;
+                UI::ShowOverlay();
+                Meta::OpenSettings();
+            }
+            if (UI::IsItemHovered()) UI::SetTooltip("Show Ghost Skimmer controls");
+            UI::SameLine();
+            if (IconButton(Icons::Undo + "##restart")) Playback::Seek(mode, Playback::loopStartMs);
             if (UI::IsItemHovered()) {
                 UI::SetTooltip(Playback::loopSpanMs > 0 ? "Restart section" : "Restart all playing ghosts");
             }
@@ -60,7 +75,7 @@ namespace GhostSkimmer {
             bool paused = Playback::pausedMs >= 0;
             string icon = paused ? Icons::Play : Icons::Pause;
             UI::BeginDisabled(positionMs < 0);
-            if (UI::Button(icon + "###toggle-playback")) Playback::TogglePause(mode);
+            if (IconButton(icon + "###toggle-playback")) Playback::TogglePause(mode);
             UI::EndDisabled();
             if (UI::IsItemHovered()) UI::SetTooltip(paused ? "Play" : "Pause");
 
@@ -77,9 +92,8 @@ namespace GhostSkimmer {
                             UI::MeasureString(total).x +
                             padding.x +
                             3 * spacing.x +
-                            (resetWidth + gripWidth) * scale;
-            int width = App::defaultView ? int((windowSize.x - controlsWidth) / scale) : App::timelineWidth;
-            width = Math::Max(minWidth, width);
+                            (iconWidth + gripWidth) * scale;
+            int width = App::defaultView ? TrackWidth(windowSize.x) : Math::Max(minWidth, App::timelineWidth);
             RenderTrack(mode, positionMs, width);
             UI::SameLine();
             UI::TextDisabled(total);
@@ -88,10 +102,7 @@ namespace GhostSkimmer {
             UI::SameLine();
             if (App::defaultView) UI::PushStyleColor(UI::Col::Button, vec4(0.45f, 0.45f, 0.45f, 0.6f));
             UI::BeginDisabled(App::defaultView);
-            float paddingY = UI::GetStyleVarVec2(UI::StyleVar::FramePadding).y;
-            UI::PushStyleVar(UI::StyleVar::FramePadding, vec2(0, paddingY));
-            bool reset = UI::Button(Icons::Home + "##reset-view", vec2(resetWidth, 24));
-            UI::PopStyleVar();
+            bool reset = IconButton(Icons::Home + "##reset-view");
             UI::EndDisabled();
             if (App::defaultView) UI::PopStyleColor();
             if (UI::IsItemHovered()) UI::SetTooltip("Click to return home. Right-click to save this position and width.");
@@ -131,15 +142,25 @@ namespace GhostSkimmer {
             App::defaultView = true;
         }
 
-        void PositionWindow() {
-            bool mouseDown = UI::IsMouseDown(UI::MouseButton::Left);
-            if (!mouseDown)                                           moving           = false;
-            if (moving && UI::IsMouseDragging(UI::MouseButton::Left)) App::defaultView = false;
+        int TrackWidth(float width) {
+            return Math::Max(minWidth, int((width - controlsWidth) / UI::GetScale()));
+        }
+
+        vec3 HomeView() {
             float scale = UI::GetScale();
             int margin = int(screenMargin * scale);
             vec3 home = App::homeView;
             if (home.z == 0) home = vec3(margin, 6 * scale, Display::GetWidth() - 2 * margin);
             home.y += MenuOffset();
+            return home;
+        }
+
+        void PositionWindow() {
+            bool mouseDown = UI::IsMouseDown(UI::MouseButton::Left);
+            if (!mouseDown)                                           moving           = false;
+            if (moving && UI::IsMouseDragging(UI::MouseButton::Left)) App::defaultView = false;
+            float scale = UI::GetScale();
+            vec3 home = HomeView();
             if (!mouseDown &&
                 windowPos.x == int(home.x) &&
                 windowPos.y == int(home.y) &&
@@ -172,6 +193,10 @@ namespace GhostSkimmer {
             if (UI::IsItemClicked()) {
                 resizeX = x;
                 resizeAt = now;
+                if (UI::IsMouseDoubleClicked(UI::MouseButton::Left)) {
+                    width = TrackWidth(HomeView().z);
+                    App::timelineWidth = width;
+                }
                 resizeWidth = width;
             }
             if (active && UI::IsMouseDragging(UI::MouseButton::Left, 1.0f)) {
@@ -192,7 +217,7 @@ namespace GhostSkimmer {
                 float nextWidth = controlsWidth + App::timelineWidth * scale;
                 windowPos.x = Math::Clamp(windowPos.x, minVisible * scale - nextWidth, right - nextWidth);
             } else if (hovered) {
-                UI::SetTooltip("Drag to resize. Hold at the screen edge to keep expanding.");
+                UI::SetTooltip("Drag to resize. Hold at the screen edge to keep resizing.\nDouble-click to restore the home width.");
             }
 
             auto draw = UI::GetWindowDrawList();
