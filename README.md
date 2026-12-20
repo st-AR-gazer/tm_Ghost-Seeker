@@ -1,12 +1,12 @@
-# Ghost Skimmer
+# Record Scrubber
 
-A Trackmania 2020 plugin for seeking ghost runs in Openplanet.
+An Openplanet plugin for scrubbing through ghost runs in Trackmania 2020.
 
-The 'Ghost Skimmer' plugin rewritten from scratch using the ideas behind the existing plugin 'Ghost Scrubber' as a starting point. As the previous DEV is MIA and has not been heard from in years, this plugin is meant as a rough replacement for that one. And as a more lightweight alternative for the more expansive Ghosts++ plugin, which covers other aspects of what this plugin does and more.
+The 'Record Scrubber' plugin rewritten from scratch using the ideas behind the existing plugin 'Ghost Scrubber' as a starting point. As the previous DEV is MIA and has not been heard from in years, this plugin is meant as a rough replacement for that one. And as a more lightweight alternative for the more expansive Ghosts++ plugin, which covers other aspects of what this plugin does and more.
 
 ## Build
 
-Run `python _build.py -o GhostSkimmer` in the repository root to create `GhostSkimmer.op`. Packaging does not compile AngelScript.
+Run `python _build.py -o RecordScrubber` in the repository root to create `RecordScrubber.op`. Packaging does not compile AngelScript.
 
 ## Source
 

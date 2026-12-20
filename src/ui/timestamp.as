@@ -1,4 +1,4 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace Ui {
         bool editingTime = false;
         bool focusTime = false;
@@ -35,7 +35,7 @@ namespace GhostSkimmer {
             if (!editingTime) {
                 string label = positionMs < 0 ? "-:--.---" : Time::Format(positionMs);
                 UI::PushStyleColor(UI::Col::Button, vec4(0));
-                bool clicked = UI::Button(label + "###seek-time-button");
+                bool clicked = UI::Button(label + "###scrub-time-button");
                 UI::PopStyleColor();
                 if (UI::IsItemHovered()) UI::SetTooltip("Click to enter a time or checkpoint (e.g. cp 45)");
                 if (clicked) {
@@ -52,7 +52,7 @@ namespace GhostSkimmer {
             UI::SetNextItemWidth(108 * guiScale);
             bool submitted = false;
             auto flags = UI::InputTextFlags::AutoSelectAll | UI::InputTextFlags::EnterReturnsTrue;
-            string value = UI::InputText("##seek-time", timeInput, submitted, flags);
+            string value = UI::InputText("##scrub-time", timeInput, submitted, flags);
             if (value != timeInput) timeError = "";
             timeInput = value;
             if (UI::IsKeyPressed(UI::Key::Escape)) {
@@ -83,18 +83,16 @@ namespace GhostSkimmer {
             } else {
                 targetMs = ParseTimestamp(text);
             }
-            int limitMs = Playback::SeekLimit(mode);
+            int limitMs = Playback::ScrubLimit(mode);
             if (targetMs < 0 || targetMs > limitMs) {
                 timeError = targetMs < 0 ? "Enter seconds, m:ss.mmm or cp 45" : "Latest time: " + Time::Format(limitMs);
+                if (targetMs > limitMs && targetMs <= Playback::durationMs) timeError += "\n" +
+                                                                                         Playback::UnlockStatus(Playback::CanUnlock(mode));
                 focusTime = true;
                 return;
             }
 
-            if (Playback::loopSpanMs > 0 && (targetMs < Playback::loopStartMs || targetMs >= Playback::loopEndMs)) {
-                Playback::StopLoop();
-                zoomStartMs = -1;
-            }
-            Playback::Seek(mode, targetMs);
+            Playback::JumpTo(mode, targetMs);
             editingTime = false;
         }
     }

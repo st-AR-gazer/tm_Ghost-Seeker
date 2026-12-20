@@ -1,9 +1,9 @@
 [meta]
-name = "Ghost Skimmer"
+name = "Record Scrubber"
 author = "ar"
 version = "0.1.0"
 category = "!s"
 
 [script]
 dependencies = []
-optional_dependencies = []
+optional_dependencies = [ "ghosts-pp" ]

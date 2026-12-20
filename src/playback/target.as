@@ -1,29 +1,25 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace Playback {
         const uint noGhost = 0xffffffff;
         uint instanceId = noGhost;
-        Recording@ current;
+        bool hadTarget = false;
         Recording@ preferred;
         array<Recording@> choices;
 
-        class Recording {
-            uint id;
-            string name;
-            int duration;
-
-            Recording(CGameGhostScript@ ghost) {
-                id = ghost.Id.Value;
-                name = ghost.Nickname;
-                duration = ReadDuration(ghost);
-            }
-
-            bool Matches(CGameGhostScript@ ghost) const {
-                return id == ghost.Id.Value && name == ghost.Nickname && duration == ReadDuration(ghost);
-            }
+        bool HasSingleTarget() {
+            auto client = GetApp().Network.PlaygroundClientScriptAPI;
+            return client !is null &&
+                   client.GetSpectatorTargetType() == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::Single;
         }
 
-        int get_durationMs() {
-            return current is null ? 0 : current.duration;
+        bool LostTarget() {
+            auto client = GetApp().Network.PlaygroundClientScriptAPI;
+            if (client is null) return false;
+
+            auto target = client.GetSpectatorTargetType();
+            bool lost = hadTarget && target == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::None;
+            hadTarget = target == CGamePlaygroundClientScriptAPI::ESpectatorTargetType::Single;
+            return lost;
         }
 
         bool ObserveTarget(CMwStack &in stack, CMwNod@ node) {

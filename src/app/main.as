@@ -1,12 +1,13 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace App {
         bool initialized = false;
 
         void Start() {
             if (initialized) return;
+            Playback::interruptedUnlocks = Playback::ReadUnlockMarker();
             Playback::StartClock();
             initialized = true;
-            log("Loaded " + pluginName, LogLevel::Debug, 9, "GhostSkimmer::App::Start");
+            log("Loaded " + pluginName, LogLevel::Debug, 10, "RecordScrubber::App::Start");
         }
 
         void Shutdown() {
@@ -17,7 +18,7 @@ namespace GhostSkimmer {
         }
 
         void Update() {
-            if (!initialized) return;
+            if (!initialized || Playback::unlocking) return;
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
             Playback::UpdateClock(mode);
             if (!enabled) {
@@ -32,16 +33,19 @@ namespace GhostSkimmer {
             if (initialized && UI::MenuItem(pluginName, "", enabled)) enabled = !enabled;
         }
 
-        void Render() {
-            if (!initialized ||
-                !enabled ||
-                (Playback::durationMs == 0 && Playback::choices.IsEmpty())
-            ) return;
-            if (hideWithGame && !UI::IsGameUIVisible()) return;
-            if (hideWithOverlay && !UI::IsOverlayShown()) return;
+        CSmArenaRulesMode@ VisibleMode() {
+            if (!initialized || !enabled) return null;
+            if (hideWithGame && !UI::IsGameUIVisible()) return null;
+            if (hideWithOverlay && !UI::IsOverlayShown()) return null;
 
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
-            if (!Playback::CanSeek(mode)) return;
+            return Playback::CanScrub(mode) ? mode : null;
+        }
+
+        void Render() {
+            if (Playback::durationMs == 0 && Playback::choices.IsEmpty()) return;
+            auto mode = VisibleMode();
+            if (mode is null) return;
 
             float scale = Ui::guiScale;
             UI::PushFontSize(Ui::controlFontSize * scale);
@@ -64,7 +68,7 @@ namespace GhostSkimmer {
                     | UI::WindowFlags::NoMove | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
                 Ui::PositionWindow();
                 UI::SetNextWindowBgAlpha(0.82f);
-                if (UI::Begin(pluginName + "###ghost-skimmer", flags)) Ui::RenderTimeline(mode);
+                if (UI::Begin(pluginName + "###record-scrubber", flags)) Ui::RenderTimeline(mode);
                 UI::End();
             }
             UI::PopStyleVar(3);

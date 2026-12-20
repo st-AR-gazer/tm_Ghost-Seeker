@@ -1,27 +1,33 @@
 void Main() {
-    GhostSkimmer::App::Start();
+    RecordScrubber::App::Start();
 }
 
 void Update(float dt) {
-    GhostSkimmer::App::Update();
+    RecordScrubber::App::Update();
 }
 
 void RenderMenuMain() {
-    GhostSkimmer::Ui::menuHeight = UI::GetWindowSize().y;
+    RecordScrubber::Ui::menuHeight = UI::GetWindowSize().y;
 }
 
 void RenderMenu() {
-    GhostSkimmer::App::RenderMenu();
+    RecordScrubber::App::RenderMenu();
 }
 
-void Render() {
-    GhostSkimmer::App::Render();
+#if DEPENDENCY_GHOSTS_PP
+void RenderEarly() {
+    RecordScrubber::App::Render();
 }
+#else
+void Render() {
+    RecordScrubber::App::Render();
+}
+#endif
 
 void OnDisabled() {
-    GhostSkimmer::App::Shutdown();
+    RecordScrubber::App::Shutdown();
 }
 
 void OnDestroyed() {
-    GhostSkimmer::App::Shutdown();
+    RecordScrubber::App::Shutdown();
 }

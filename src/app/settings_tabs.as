@@ -1,4 +1,4 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace App {
         bool openControls = false;
 
@@ -22,69 +22,75 @@ namespace GhostSkimmer {
             if (BeginControls("Buttons and timer")) {
                 Control(
                     Icons::Question + "  Help",
-                    "Open the Controls guide in settings."
+                    "Forgot what a button does? This one brings you right back here!"
                 );
                 Control(
                     Icons::Undo + "  Restart",
-                    "Return to the start of the run or the active loop."
+                    "Takes you back to the start of the run, or the start of your loop if you've got one going."
                 );
                 Control(
                     Icons::Play + " / " + Icons::Pause + "  Play or pause",
-                    "Pause the ghost or resume playback."
+                    "Pauses the ghost right where it is, and another click gets it moving again."
                 );
                 Control(
                     "0:04.230  Current time",
-                    "Click the timer and type 1:23.456 or cp 45. Press Enter to jump within the available playtime or Escape to cancel. Jumping outside a loop ends it."
+                    "Click the timer, type something like 1:23.456 or cp 45, then hit Enter to jump there or Escape to cancel. You can jump anywhere in the white part of the timeline, and jumping outside your loop ends it."
                 );
                 Control(
                     Icons::Home + "  Home",
-                    "Restore the saved position and width. Right-click to save the current layout as home."
+                    "Click to bring the scrubber back to its saved position and width, or right-click to make the current layout your new home."
                 );
                 Control(
                     "|||  Resize grip",
-                    "Drag to resize. Hold at the screen edge to keep resizing. Double-click to restore only the home width."
+                    "Drag the grip to resize the scrubber, and if you run out of screen, keep holding it at the edge. A double-click brings back your saved width without moving the window."
                 );
                 UI::EndTable();
             }
             if (BeginControls("Moving the window")) {
                 Control(
                     "Middle + right",
-                    "Hold both mouse buttons and drag anywhere on the scrubber to move it."
+                    "Hold both buttons and drag from anywhere on the scrubber, even right on top of a button."
                 );
                 Control(
                     "Left-drag",
-                    "Drag the total time or an empty margin to move the window. Hover over the total time to see the ghost's name."
+                    "You can grab the total time or any empty space around the controls to move the window, and hovering over the total time shows you whose ghost you're watching."
                 );
                 UI::EndTable();
             }
             if (BeginControls("Timeline")) {
                 Control(
                     "Click or drag",
-                    "Seek to a point in the run. The red section is out of reach until more playtime has elapsed."
+                    "Click or drag anywhere in white, or drag into yellow to let Ghosts++ advance the map clock. If part of the timeline is red, hover over it to find out why."
                 );
                 Control(
                     "Click a yellow marker",
-                    "Jump to that checkpoint."
+                    "Takes you straight to that checkpoint so you don't have to guess where it is."
                 );
                 Control(
                     "Scroll",
-                    "Seek " + wheelStepMs + " ms per notch. Change the step in General."
+                    "Each notch moves you " +
+                    wheelStepMs +
+                    " ms, and you can tweak that in General if it feels too slow or too fast."
                 );
                 Control(
                     "Right-click",
-                    "Play or pause the ghost."
+                    "Works just like the play/pause button, so you can keep your mouse on the timeline."
                 );
                 Control(
                     "Hold Ctrl",
-                    "Zoom in. While zoomed in or looping, hover near either end to pan."
+                    "Hold Ctrl to zoom in, then hover near either end to scroll along the timeline. The same trick works while you're looping a section."
                 );
                 Control(
                     "Middle-click",
-                    "Loop the section between checkpoints. Middle-click again to stop looping."
+                    "Middle-click to zoom in and loop the section under your mouse, replacing any previous loop. If there are no checkpoints, you get a short loop around where you clicked."
                 );
                 Control(
                     "Middle-drag",
-                    "Drag with the middle mouse button to loop a custom range."
+                    "Want to loop just one corner? Hold the middle mouse button and drag over the bit you want to watch again."
+                );
+                Control(
+                    "Double-click",
+                    "Double-click the bar to stop looping and see the whole run again."
                 );
                 UI::EndTable();
             }
@@ -93,40 +99,40 @@ namespace GhostSkimmer {
         void ShowRequestedControls() {
             if (openControls) {
                 openControls = false;
-                UI::OpenPopup("##ghost-skimmer-help");
+                UI::OpenPopup("##record-scrubber-help");
             }
             int width = int(Math::Min(650 * UI::GetScale(), Display::GetWidth() * 0.9f));
             int height = int(Math::Min(540 * UI::GetScale(), Display::GetHeight() * 0.85f));
             UI::SetNextWindowSize(width, height, UI::Cond::Always);
-            if (!UI::BeginPopup("##ghost-skimmer-help")) return;
-            UI::SeparatorText("Ghost Skimmer controls");
+            if (!UI::BeginPopup("##record-scrubber-help")) return;
+            UI::SeparatorText("Record Scrubber controls");
             RenderControls();
             UI::EndPopup();
         }
     }
 }
 
-[SettingsTab name="General##ghost-skimmer-general" icon="Cog" order="1"]
-void RenderGhostSkimmerGeneral() {
-    GhostSkimmer::App::ShowRequestedControls();
+[SettingsTab name="General##record-scrubber-general" icon="Cog" order="1"]
+void RenderRecordScrubberGeneral() {
+    RecordScrubber::App::ShowRequestedControls();
     auto settings = Meta::ExecutingPlugin().GetSettings();
     for (uint i = 0; i < settings.Length; i++) {
         if (settings[i].Category == "General") settings[i].Render();
     }
 }
 
-[SettingsTab name="Controls##ghost-skimmer-controls" icon="Question" order="2"]
-void RenderGhostSkimmerControls() {
-    GhostSkimmer::App::openControls = false;
-    GhostSkimmer::App::RenderControls();
+[SettingsTab name="Controls##record-scrubber-controls" icon="Question" order="2"]
+void RenderRecordScrubberControls() {
+    RecordScrubber::App::openControls = false;
+    RecordScrubber::App::RenderControls();
 }
 
-[SettingsTab name="Reset##ghost-skimmer-reset" icon="Undo" order="98"]
-void RenderGhostSkimmerResetSettingsTab() {
-    GhostSkimmer::App::ShowRequestedControls();
+[SettingsTab name="Reset##record-scrubber-reset" icon="Undo" order="98"]
+void RenderRecordScrubberResetSettingsTab() {
+    RecordScrubber::App::ShowRequestedControls();
     if (UI::Button("Restore original home view")) {
-        GhostSkimmer::App::homeView = vec3(0);
-        GhostSkimmer::App::defaultView = true;
+        RecordScrubber::App::homeView = vec3(0);
+        RecordScrubber::App::defaultView = true;
     }
     UI::Separator();
     if (UI::Button("Reset all settings")) {
@@ -137,8 +143,8 @@ void RenderGhostSkimmerResetSettingsTab() {
     }
 }
 
-[SettingsTab name="Logging##ghost-skimmer-logging" icon="ListAlt" order="99"]
-void RenderGhostSkimmerLoggingSettingsTab() {
-    GhostSkimmer::App::ShowRequestedControls();
-    logging::RenderSettingsUI("ghost-skimmer-logging");
+[SettingsTab name="Logging##record-scrubber-logging" icon="ListAlt" order="99"]
+void RenderRecordScrubberLoggingSettingsTab() {
+    RecordScrubber::App::ShowRequestedControls();
+    logging::RenderSettingsUI("record-scrubber-logging");
 }

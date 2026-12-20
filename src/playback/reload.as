@@ -1,4 +1,4 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace Playback {
         bool reloadPending = false;
         const uint reloadWindowMs = 10000;
@@ -14,7 +14,7 @@ namespace GhostSkimmer {
         void SavePlayback() {
             if (durationMs == 0 || GetApp().RootMap is null) return;
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
-            if (!CanSeek(mode) || !HasSingleTarget()) return;
+            if (!CanScrub(mode) || !HasSingleTarget()) return;
             try {
                 Json::Value state = Json::Object();
                 state["map"] = GetApp().RootMap.MapInfo.MapUid;
@@ -34,7 +34,7 @@ namespace GhostSkimmer {
                     "Could not save ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
                     33,
-                    "GhostSkimmer::Playback::SavePlayback"
+                    "RecordScrubber::Playback::SavePlayback"
                 );
             }
         }
@@ -87,7 +87,7 @@ namespace GhostSkimmer {
                     "Could not restore ghost playback: " + getExceptionInfo(),
                     LogLevel::Warning,
                     86,
-                    "GhostSkimmer::Playback::SavePlayback"
+                    "RecordScrubber::Playback::SavePlayback"
                 );
                 return live;
             }

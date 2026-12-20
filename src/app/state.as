@@ -1,4 +1,4 @@
-namespace GhostSkimmer {
+namespace RecordScrubber {
     namespace App {
         [Setting category="General" hidden name="Show scrubber while spectating"]
         bool enabled = true;
@@ -6,6 +6,10 @@ namespace GhostSkimmer {
         bool hideWithGame = true;
         [Setting category="General" hidden name="Hide with Openplanet UI"]
         bool hideWithOverlay = false;
+#if DEPENDENCY_GHOSTS_PP
+        [Setting category="General" hidden name="Hide Ghosts++ scrubber while Record Scrubber is visible" description="Requires the Ghosts++ scrubber visibility patch."]
+        bool hideGhostsPlusScrubber = true;
+#endif
         [Setting category="General" hidden name="GUI scale (%)" min=75 max=200]
         int guiScalePercent = 100;
         [Setting category="General" hidden name="Scroll step (ms)" min=1 max=5000]
