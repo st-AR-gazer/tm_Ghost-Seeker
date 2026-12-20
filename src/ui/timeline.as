@@ -5,15 +5,28 @@ namespace GhostSkimmer {
         const int minWidth = 120;
         const int gripWidth = 16;
         const int screenMargin = 7;
-        const int iconWidth = 26;
+        const int controlSize = 28;
+        const int controlFontSize = 16;
+        const int trackHeight = 16;
+        const int trackHitHeight = 24;
         float menuHeight = 0;
         const int minVisible = 80;
-        const float rulerFontSize = 13;
+        const float rulerFontSize = 11;
         float controlsWidth = 0;
         vec2 windowPos;
         vec2 windowSize;
         vec2 moveOffset;
-        bool moving = false;
+        const uint chordGraceMs = 75;
+        enum MoveMode {
+            None, Left, Middle, Right, MiddleRight
+        }
+        uint64 releaseAt = 0;
+        vec2 releasePos;
+        enum RightAction {
+            None, Pause, SaveHome
+        }
+        MoveMode moveMode = MoveMode::None;
+        RightAction rightAction = RightAction::None;
         float resizeX = 0;
         float resizeWidth = 0;
         uint64 resizeAt = 0;
@@ -22,10 +35,18 @@ namespace GhostSkimmer {
         double zoomStartMs = -1;
         uint64 lastZoomAt = 0;
 
+        float get_guiScale() {
+            return Math::Clamp(App::guiScalePercent, 75, 200) / 100.0f;
+        }
+
+        float get_pixelScale() {
+            return UI::GetScale() * guiScale;
+        }
+
         void ChooseRecording() {
             auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar;
             if (UI::Begin(pluginName + "###ghost-skimmer-choice", flags)) {
-                UI::SetNextItemWidth(250);
+                UI::SetNextItemWidth(250 * guiScale);
                 if (UI::BeginCombo("##recording", "Choose the spectated ghost")) {
                     for (uint i = 0; i < Playback::choices.Length; i++) {
                         auto choice = Playback::choices[i];
@@ -42,10 +63,10 @@ namespace GhostSkimmer {
         }
 
         bool IconButton(const string &in label) {
-            float paddingY = UI::GetStyleVarVec2(UI::StyleVar::FramePadding).y;
-            UI::PushStyleVar(UI::StyleVar::FramePadding, vec2(0, paddingY));
-            bool clicked = UI::Button(label, vec2(iconWidth, 24));
-            UI::PopStyleVar();
+            UI::PushStyleVar(UI::StyleVar::FramePadding, vec2(0));
+            UI::PushStyleVar(UI::StyleVar::ButtonTextAlign, vec2(0.5f, 0.59f));
+            bool clicked = UI::Button(label, vec2(controlSize * guiScale));
+            UI::PopStyleVar(2);
             return clicked;
         }
 
@@ -56,16 +77,20 @@ namespace GhostSkimmer {
                 zoomStartMs = Playback::loopSpanMs > 0 ? Playback::loopStartMs :-1;
                 editingTime = false;
                 scrubbing = false;
+                moveMode = MoveMode::None;
+                rightAction = RightAction::None;
             }
             windowPos = UI::GetWindowPos();
             windowSize = UI::GetWindowSize();
+            UpdateMoveGesture(mode);
             int positionMs = Playback::Position(int(mode.Now));
             if (IconButton(Icons::Question + "##controls")) {
                 App::openControls = true;
                 UI::ShowOverlay();
                 Meta::OpenSettings();
+            } else if (UI::IsItemHovered()) {
+                UI::SetTooltip("Click me to see the controls and functions of the plugin!");
             }
-            if (UI::IsItemHovered()) UI::SetTooltip("Show Ghost Skimmer controls");
             UI::SameLine();
             if (IconButton(Icons::Undo + "##restart")) Playback::Seek(mode, Playback::loopStartMs);
             if (UI::IsItemHovered()) {
@@ -84,15 +109,15 @@ namespace GhostSkimmer {
             UI::SameLine();
             string loopIcon = Playback::loopSpanMs > 0 ? Icons::Refresh + " " : "";
             string total = loopIcon + Time::Format(Playback::durationMs);
-            float scale = UI::GetScale();
+            float scale = pixelScale;
             vec2 padding = UI::GetStyleVarVec2(UI::StyleVar::WindowPadding);
             vec2 spacing = UI::GetStyleVarVec2(UI::StyleVar::ItemSpacing);
-            controlsWidth = UI::GetCursorScreenPos().x -
-                            windowPos.x +
+            float trackLeft = UI::GetCursorScreenPos().x - windowPos.x;
+            controlsWidth = trackLeft +
                             UI::MeasureString(total).x +
                             padding.x +
                             3 * spacing.x +
-                            (iconWidth + gripWidth) * scale;
+                            (controlSize + gripWidth) * scale;
             int width = App::defaultView ? TrackWidth(windowSize.x) : Math::Max(minWidth, App::timelineWidth);
             RenderTrack(mode, positionMs, width);
             UI::SameLine();
@@ -106,14 +131,18 @@ namespace GhostSkimmer {
             UI::EndDisabled();
             if (App::defaultView) UI::PopStyleColor();
             if (UI::IsItemHovered()) UI::SetTooltip("Click to return home. Right-click to save this position and width.");
-            if (UI::IsItemClicked(UI::MouseButton::Right)) SaveHome();
+            if (moveMode == MoveMode::Right && UI::IsItemClicked(UI::MouseButton::Right)) {
+                rightAction = RightAction::SaveHome;
+            }
             if (reset) App::defaultView = true;
             UI::SameLine();
             RenderGrip(width);
+            if (moveMode == MoveMode::MiddleRight) {
+                UI::SetMouseCursor(UI::MouseCursor::ResizeAll);
+                return;
+            }
             vec4 grip = UI::GetItemRect();
             float rowBottom = grip.y + grip.w - windowPos.y;
-            float gap = spacing.y / scale;
-            UI::Dummy(vec2(0, Math::Max(0.0f, rulerFontSize - gap)));
             if (!UI::IsMouseClicked(UI::MouseButton::Left) || !UI::IsWindowFocused()) return;
             vec2 offset = UI::GetMousePos() - windowPos;
             if (offset.x < 0 ||
@@ -121,14 +150,18 @@ namespace GhostSkimmer {
                 offset.y < 0 ||
                 offset.y >= windowSize.y
             ) return;
+            bool underTrack = offset.x >= trackLeft &&
+                              offset.x < trackLeft + width * scale &&
+                              offset.y >= grip.y - windowPos.y + trackHitHeight * scale;
             if (overTotal ||
+                underTrack ||
                 offset.y < padding.y ||
                 offset.y >= rowBottom ||
                 offset.x < padding.x ||
                 offset.x >= windowSize.x - padding.x
             ) {
                 App::timelineWidth = width;
-                moving = true;
+                moveMode = MoveMode::Left;
                 moveOffset = offset;
             }
         }
@@ -143,7 +176,7 @@ namespace GhostSkimmer {
         }
 
         int TrackWidth(float width) {
-            return Math::Max(minWidth, int((width - controlsWidth) / UI::GetScale()));
+            return Math::Max(minWidth, int((width - controlsWidth) / pixelScale));
         }
 
         vec3 HomeView() {
@@ -155,13 +188,68 @@ namespace GhostSkimmer {
             return home;
         }
 
+        void UpdateMoveGesture(CSmArenaRulesMode@ mode) {
+            bool middle = UI::IsMouseDown(UI::MouseButton::Middle);
+            bool right = UI::IsMouseDown(UI::MouseButton::Right);
+            if (moveMode == MoveMode::MiddleRight) {
+                if (!middle && !right) moveMode = MoveMode::None;
+                return;
+            }
+
+            bool pressMiddle = UI::IsMouseClicked(UI::MouseButton::Middle);
+            bool pressRight = UI::IsMouseClicked(UI::MouseButton::Right);
+            if (moveMode == MoveMode::None &&
+                (pressMiddle || pressRight) &&
+                UI::IsMouseHoveringRect(windowPos, windowPos + windowSize, false)
+            ) {
+                moveMode = pressMiddle ? MoveMode::Middle : MoveMode::Right;
+                moveOffset = UI::GetMousePos() - windowPos;
+                releaseAt = 0;
+                rightAction = RightAction::None;
+            }
+            if (moveMode != MoveMode::Middle && moveMode != MoveMode::Right) return;
+
+            bool middleFirst = moveMode == MoveMode::Middle;
+            if (middleFirst ? right : middle) {
+                moveMode = MoveMode::MiddleRight;
+                if (App::defaultView) App::timelineWidth = TrackWidth(windowSize.x);
+                rightAction = RightAction::None;
+                @selection = null;
+                scrubbing = false;
+                return;
+            }
+
+            if (middleFirst ? middle : right) {
+                if (right && UI::IsMouseDragging(UI::MouseButton::Right, 5 * pixelScale)) {
+                    rightAction = RightAction::None;
+                }
+                releaseAt = 0;
+                return;
+            }
+            if (releaseAt == 0) {
+                releaseAt = Time::Now + chordGraceMs;
+                releasePos = UI::GetMousePos();
+            }
+            if (Time::Now<releaseAt) return;
+            if ((releasePos - windowPos - moveOffset).Length() <= 5 * pixelScale) {
+                if (rightAction == RightAction::Pause) Playback::TogglePause(mode);
+                if (rightAction == RightAction::SaveHome) SaveHome();
+            }
+            rightAction = RightAction::None;
+            moveMode = MoveMode::None;
+        }
+
         void PositionWindow() {
             bool mouseDown = UI::IsMouseDown(UI::MouseButton::Left);
-            if (!mouseDown)                                           moving           = false;
-            if (moving && UI::IsMouseDragging(UI::MouseButton::Left)) App::defaultView = false;
-            float scale = UI::GetScale();
+            if (!mouseDown && moveMode == MoveMode::Left) moveMode = MoveMode::None;
+            bool moving = (moveMode == MoveMode::MiddleRight &&
+                           (UI::IsMouseDown(UI::MouseButton::Middle) || UI::IsMouseDown(UI::MouseButton::Right))) ||
+                          (moveMode == MoveMode::Left && UI::IsMouseDragging(UI::MouseButton::Left));
+            if (moving && UI::GetMousePos() - moveOffset != windowPos) App::defaultView = false;
+            float scale = pixelScale;
             vec3 home = HomeView();
             if (!mouseDown &&
+                !moving &&
                 windowPos.x == int(home.x) &&
                 windowPos.y == int(home.y) &&
                 windowSize.x == home.z
@@ -173,17 +261,26 @@ namespace GhostSkimmer {
             float width = controlsWidth + Math::Max(minWidth, App::timelineWidth) * scale;
             if (App::defaultView) {
                 pos = vec2(home.x, home.y);
-                width = home.z;
+                width = Math::Max(home.z, controlsWidth + minWidth * scale);
             }
             float visible = minVisible * scale;
             float x = Math::Clamp(pos.x, visible - width, Display::GetWidth() - visible);
-            float bottom = Math::Max(0.0f, Display::GetHeight() - windowSize.y);
-            UI::SetNextWindowPos(int(x), int(Math::Clamp(pos.y, 0.0f, bottom)), UI::Cond::Always);
-            UI::SetNextWindowSize(int(Math::Ceil(width)), 0, UI::Cond::Always);
+            int height = int(Math::Ceil(controlSize * scale + 2 * UI::GetStyleVarVec2(UI::StyleVar::WindowPadding).y));
+            float bottom = Math::Max(0.0f, float(Display::GetHeight()) - height);
+            UI::SetNextWindowPos(
+                int(x / UI::GetScale()),
+                int(Math::Clamp(pos.y, 0.0f, bottom) / UI::GetScale()),
+                UI::Cond::Always
+            );
+            UI::SetNextWindowSize(
+                int(Math::Ceil(width / UI::GetScale())),
+                int(Math::Ceil(height / UI::GetScale())),
+                UI::Cond::Always
+            );
         }
 
         void RenderGrip(int width) {
-            UI::InvisibleButton("##resize-timeline", vec2(gripWidth, 24));
+            UI::InvisibleButton("##resize-timeline", vec2(gripWidth, controlSize) * guiScale);
             vec4 rect = UI::GetItemRect();
             bool hovered = UI::IsItemHovered();
             bool active = UI::IsItemActive();
@@ -201,7 +298,7 @@ namespace GhostSkimmer {
             }
             if (active && UI::IsMouseDragging(UI::MouseButton::Left, 1.0f)) {
                 App::defaultView = false;
-                float scale = UI::GetScale();
+                float scale = pixelScale;
                 float delta = (x - resizeX) / scale;
                 float step = float(Math::Min(now - resizeAt, uint64(100))) * 0.8f;
                 float right = Display::GetWidth() - screenMargin * scale;
@@ -248,10 +345,11 @@ namespace GhostSkimmer {
             float panSpeed = 0;
 
             Track(const vec4 &in rect, int seekLimitMs) {
-                radius = rect.w * 0.22f;
+                float height = trackHeight * pixelScale;
+                radius = height * 0.22f;
                 left = rect.x + radius;
                 right = rect.x + rect.z - radius;
-                y = rect.y + rect.w * 0.5f;
+                y = rect.y + height * 0.5f;
                 spanMs = Playback::durationMs;
                 limitMs = seekLimitMs;
             }
@@ -271,7 +369,7 @@ namespace GhostSkimmer {
             void Zoom(int positionMs, bool hovered, float mouseX, uint64 now, bool canPan) {
                 showEdges = canPan;
                 int durationMs = spanMs;
-                bool looping = Playback::loopSpanMs > 0;
+                bool looping = Playback::loopSpanMs> 0;
                 spanMs = looping ? Playback::loopSpanMs : Math::Clamp(durationMs / 4, 1, maxZoomMs);
                 int maxStartMs = durationMs - spanMs;
                 float fraction = Fraction(mouseX);
@@ -314,20 +412,27 @@ namespace GhostSkimmer {
         }
 
         void RenderSelection(CSmArenaRulesMode@ mode, Track@ track, int positionMs, float mouseX) {
+            if (!UI::IsMouseDown(UI::MouseButton::Middle)) mouseX = releasePos.x;
             track.firstMs = selection.firstMs;
             track.spanMs = selection.spanMs;
             DrawTrack(track, positionMs, mouseX, false);
             int cursorMs = track.TimeAt(mouseX);
             int fromMs = Math::Min(selection.anchorMs, cursorMs);
             int toMs = Math::Max(selection.anchorMs, cursorMs);
-            if (Math::Abs(mouseX - selection.anchorX) >= 3 * UI::GetScale()) selection.dragged = true;
+            if (Math::Abs(mouseX - selection.anchorX) >= 3 * pixelScale) selection.dragged = true;
 
-            if (UI::IsItemActive() || UI::IsMouseDown(UI::MouseButton::Middle)) {
+            if (moveMode == MoveMode::Middle) {
                 if (selection.dragged) DrawSelection(track, fromMs, toMs);
                 return;
             }
 
-            if (UI::IsItemDeactivated()) FinishSelection(mode, fromMs, toMs);
+            if (moveMode == MoveMode::None &&
+                (selection.dragged ||
+                 (releasePos - windowPos - moveOffset).Length() <= 5 * pixelScale)) FinishSelection(
+                mode,
+                fromMs,
+                toMs
+            );
             @selection = null;
         }
 
@@ -363,13 +468,13 @@ namespace GhostSkimmer {
                 vec2(x1, y - height),
                 vec2(x1, y + height),
                 color,
-                2
+                2 * pixelScale
             );
             draw.AddLine(
                 vec2(x2, y - height),
                 vec2(x2, y + height),
                 color,
-                2
+                2 * pixelScale
             );
             string range = Time::Format(fromMs) + " - " + Time::Format(toMs);
             UI::SetTooltip(range + "  (" + Time::Format(toMs - fromMs) + ")");
@@ -377,12 +482,12 @@ namespace GhostSkimmer {
 
         void RenderTrack(CSmArenaRulesMode@ mode, int positionMs, int width) {
             auto buttons = UI::ButtonFlags::MouseButtonLeft | UI::ButtonFlags::MouseButtonMiddle;
-            UI::InvisibleButton("##ghost-timeline", vec2(width, 24), buttons);
+            UI::InvisibleButton("##ghost-timeline", vec2(width, trackHitHeight) * guiScale, buttons);
             Track track(UI::GetItemRect(), Playback::SeekLimit(mode));
             if (track.right <= track.left) return;
 
-            bool hovered = UI::IsItemHovered();
-            bool clicked = UI::IsItemClicked();
+            bool hovered = moveMode != MoveMode::MiddleRight && UI::IsItemHovered();
+            bool clicked = moveMode != MoveMode::MiddleRight && UI::IsItemClicked();
             if (clicked) {
                 @selection = null;
                 scrubbing = true;
@@ -398,7 +503,7 @@ namespace GhostSkimmer {
             bool ctrl = UI::IsKeyDown(UI::Key::LeftCtrl) || UI::IsKeyDown(UI::Key::RightCtrl);
             bool canPan = ctrl || Playback::loopSpanMs > 0;
             if (canPan || (scrubbing && zoomStartMs >= 0)) {
-                track.Zoom(positionMs, hovered || scrubbing, mouseX, Time::Now, canPan);
+                track.Zoom(positionMs, hovered || scrubbing, mouseX, Time::Now, canPan && moveMode == MoveMode::None);
                 if (Playback::loopSpanMs > 0) {
                     Playback::MoveLoop(mode, track.firstMs);
                     track.firstMs = Playback::loopStartMs;
@@ -407,13 +512,21 @@ namespace GhostSkimmer {
                 zoomStartMs = -1;
             }
 
-            if (!scrubbing && UI::IsItemClicked(UI::MouseButton::Middle)) {
+            if (moveMode == MoveMode::MiddleRight) {
+                DrawTrack(track, positionMs, mouseX, false);
+                return;
+            }
+            if (!scrubbing &&
+                moveMode == MoveMode::Middle &&
+                UI::IsItemClicked(UI::MouseButton::Middle)
+            ) {
                 @selection = Selection(track, mouseX);
                 DrawTrack(track, positionMs, mouseX, false);
                 return;
             }
 
-            if (UI::IsItemClicked(UI::MouseButton::Right)) Playback::TogglePause(mode);
+            if (moveMode == MoveMode::Right &&
+                UI::IsItemClicked(UI::MouseButton::Right)) rightAction = RightAction::Pause;
             int marker = DrawTrack(track, positionMs, mouseX, hovered && !dragging);
             if (!hovered &&
                 !dragging &&
@@ -515,8 +628,8 @@ namespace GhostSkimmer {
         };
 
         void DrawRuler(UI::DrawList@ draw, Track@ track) {
-            UI::PushFontSize(rulerFontSize);
-            float scale = UI::GetScale();
+            UI::PushFontSize(rulerFontSize * guiScale);
+            float scale = pixelScale;
             float spacing = UI::MeasureString(Time::Format(track.endMs)).x + 20 * scale;
             double msPerPixel = double(track.spanMs) / (track.right - track.left);
             uint index = 0;
@@ -537,7 +650,7 @@ namespace GhostSkimmer {
                     x > Display::GetWidth()
                 ) continue;
                 bool labeled = tick % major == 0;
-                float height = (labeled ? 4 : 2) * scale;
+                float height = (labeled ? 3 : 1.5f) * scale;
                 draw.AddLine(
                     vec2(x, y),
                     vec2(x, y + height),
@@ -548,7 +661,7 @@ namespace GhostSkimmer {
                 string label = Time::Format(int(tick));
                 if (major >= 1000) label = label.Split(".")[0];
                 float left = x - UI::MeasureString(label).x * 0.5f;
-                draw.AddText(vec2(left, y + 4 * scale), ink, label);
+                draw.AddText(vec2(left, y + 3 * scale), ink, label);
             }
             UI::PopFontSize();
         }
@@ -591,7 +704,7 @@ namespace GhostSkimmer {
                 DrawEdge(draw, track, 1, track.endMs < Playback::durationMs);
             }
 
-            float nearest = radius;
+            float nearest = trackHitHeight * 0.22f * pixelScale;
             int marker = -1;
             for (uint i = 0; i < Playback::checkpoints.Length; i++) {
                 int splitMs = Playback::checkpoints[i];

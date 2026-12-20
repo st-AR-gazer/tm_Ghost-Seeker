@@ -6,9 +6,11 @@ namespace GhostSkimmer {
         bool hideWithGame = true;
         [Setting category="General" hidden name="Hide with Openplanet UI"]
         bool hideWithOverlay = false;
+        [Setting category="General" hidden name="GUI scale (%)" min=75 max=200]
+        int guiScalePercent = 100;
         [Setting category="General" hidden name="Scroll step (ms)" min=1 max=5000]
         int wheelStepMs = 250;
-        [Setting category="General" hidden name="Allow read-only Dev offsets" description="Helps identify a spectated ghost and its time when loading mid-run. Turn off to skip memory reads. InterceptProc stays active."]
+        [Setting category="General" hidden name="Allow read-only Dev offsets"]
         bool allowMemoryFallback = true;
         [Setting hidden]
         bool defaultView = true;

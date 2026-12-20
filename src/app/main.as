@@ -43,17 +43,32 @@ namespace GhostSkimmer {
             auto mode = cast<CSmArenaRulesMode>(GetApp().PlaygroundScript);
             if (!Playback::CanSeek(mode)) return;
 
+            float scale = Ui::guiScale;
+            UI::PushFontSize(Ui::controlFontSize * scale);
+            UI::PushStyleVar(
+                UI::StyleVar::WindowPadding,
+                UI::GetStyleVarVec2(UI::StyleVar::WindowPadding) * scale
+            );
+            UI::PushStyleVar(
+                UI::StyleVar::ItemSpacing,
+                UI::GetStyleVarVec2(UI::StyleVar::ItemSpacing) * scale
+            );
+            UI::PushStyleVar(
+                UI::StyleVar::FramePadding,
+                vec2(6, (Ui::controlSize - Ui::controlFontSize) * 0.5f) * scale
+            );
             if (Playback::durationMs == 0) {
                 Ui::ChooseRecording();
-                return;
+            } else {
+                auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar
+                    | UI::WindowFlags::NoMove | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
+                Ui::PositionWindow();
+                UI::SetNextWindowBgAlpha(0.82f);
+                if (UI::Begin(pluginName + "###ghost-skimmer", flags)) Ui::RenderTimeline(mode);
+                UI::End();
             }
-
-            auto flags = UI::WindowFlags::AlwaysAutoResize | UI::WindowFlags::NoTitleBar
-                | UI::WindowFlags::NoMove | UI::WindowFlags::NoScrollbar | UI::WindowFlags::NoScrollWithMouse;
-            Ui::PositionWindow();
-            UI::SetNextWindowBgAlpha(0.82f);
-            if (UI::Begin(pluginName + "###ghost-skimmer", flags)) Ui::RenderTimeline(mode);
-            UI::End();
+            UI::PopStyleVar(3);
+            UI::PopFontSize();
         }
     }
 }

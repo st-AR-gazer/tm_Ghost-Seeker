@@ -49,7 +49,7 @@ namespace GhostSkimmer {
 
             if (focusTime) UI::SetKeyboardFocusHere();
             focusTime = false;
-            UI::SetNextItemWidth(105);
+            UI::SetNextItemWidth(108 * guiScale);
             bool submitted = false;
             auto flags = UI::InputTextFlags::AutoSelectAll | UI::InputTextFlags::EnterReturnsTrue;
             string value = UI::InputText("##seek-time", timeInput, submitted, flags);
