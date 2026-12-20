@@ -107,7 +107,10 @@ namespace RecordScrubber {
             ) {
                 pausedMs = previousPause;
                 if (GhostsPlus::importsFailed) {
-                    UI::ShowNotification(pluginName, UnlockStatus(false));
+                    UI::ShowNotification(
+                        pluginName,
+                        UnlockStatus(false)
+                    );
                 } else if (!ready || unlockTargetMs > ScrubLimit(mode)) {
                     failedUnlockVersion = rangeVersion;
                     UI::ShowNotification(
@@ -128,7 +131,7 @@ namespace RecordScrubber {
                     log(
                         "Could not clear unlock marker: " + getExceptionInfo(),
                         LogLevel::Warning,
-                        128,
+                        131,
                         "RecordScrubber::Playback::UnlockAndScrub"
                     );
                 }

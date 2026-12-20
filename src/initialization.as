@@ -18,6 +18,10 @@ void RenderMenu() {
 void RenderEarly() {
     RecordScrubber::App::Render();
 }
+
+void Render() {
+    RecordScrubber::GhostsPlus::RestoreScrubber();
+}
 #else
 void Render() {
     RecordScrubber::App::Render();

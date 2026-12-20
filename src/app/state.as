@@ -7,7 +7,7 @@ namespace RecordScrubber {
         [Setting category="General" hidden name="Hide with Openplanet UI"]
         bool hideWithOverlay = false;
 #if DEPENDENCY_GHOSTS_PP
-        [Setting category="General" hidden name="Hide Ghosts++ scrubber while Record Scrubber is visible" description="Requires the Ghosts++ scrubber visibility patch."]
+        [Setting category="General" hidden name="Hide Ghosts++ scrubber while Record Scrubber is visible"]
         bool hideGhostsPlusScrubber = true;
 #endif
         [Setting category="General" hidden name="GUI scale (%)" min=75 max=200]

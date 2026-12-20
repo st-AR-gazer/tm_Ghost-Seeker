@@ -70,12 +70,24 @@ namespace RecordScrubber {
             }
         }
 
+        Meta::PluginSetting@ hiddenScrubber;
+
         void HideScrubber() {
             auto plugin = Meta::GetPluginFromID("ghosts-pp");
             if (plugin is null || !plugin.Enabled) return;
-            auto frame = plugin.GetSetting("S_HideScrubberFrame");
-            if (frame !is null &&
-                frame.Type == Meta::PluginSettingType::Uint32) frame.WriteUint32(uint(Time::FrameCount));
+            auto show = plugin.GetSetting("S_Scrubber");
+            if (show is null ||
+                show.Type != Meta::PluginSettingType::Bool ||
+                !show.ReadBool()
+            ) return;
+            @hiddenScrubber = show;
+            show.WriteBool(false);
+        }
+
+        void RestoreScrubber() {
+            if (hiddenScrubber is null) return;
+            hiddenScrubber.WriteBool(true);
+            @hiddenScrubber = null;
         }
 #endif
     }

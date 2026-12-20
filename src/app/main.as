@@ -12,6 +12,9 @@ namespace RecordScrubber {
 
         void Shutdown() {
             if (!initialized) return;
+#if DEPENDENCY_GHOSTS_PP
+            GhostsPlus::RestoreScrubber();
+#endif
             Playback::StopClock();
             Playback::ResetRange();
             initialized = false;
